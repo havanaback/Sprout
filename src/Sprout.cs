@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using System.Collections.Generic;
 using D = System.Drawing;
-class Pet : Window
+partial class Pet : Window
 {
     Dictionary<string, string> installed = new Dictionary<string, string>();
     MenuItem pets = new MenuItem { Header = "切换桌宠" };
@@ -147,7 +147,7 @@ class Pet : Window
     string dir = Path.Combine(Path.GetDirectoryName(typeof(Pet).Assembly.Location), "SproutData");
     string Guide()
     {
-        string path = Path.Combine(dir, "Sprout使用说明.pdf");
+        string path = Path.Combine(dir, "Sprout使用说明-v1.3.2.pdf");
         if (!File.Exists(path))
             using (var src = typeof(Pet).Assembly.GetManifestResourceStream("manual.pdf")) using (
                 var dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) src.CopyTo(dst);
@@ -411,6 +411,8 @@ class Pet : Window
         };
         var menu = new ContextMenu();
         ContextMenu = menu;
+        SetupAlarm(menu);
+        StartupMenu(menu);
         menu.Items.Add(Item("导入 GIF / PNG…", delegate {
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "图片|*.gif;*.png" };
             if (dlg.ShowDialog(this) == true)
@@ -488,5 +490,7 @@ class Pet : Window
         }
     }
 }
+
+
 
 
