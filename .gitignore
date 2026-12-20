@@ -1,0 +1,5 @@
+bin/
+SproutData/
+__pycache__/
+*.exe
+*.zip
