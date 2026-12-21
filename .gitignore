@@ -1,5 +1,6 @@
 bin/
 SproutData/
-__pycache__/
-*.exe
+*.lnk
 *.zip
+*.exe
+!/vendor/dwebp.exe

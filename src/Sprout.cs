@@ -79,19 +79,14 @@ partial class Pet : Window
                 var bytes = ReadPart(sheet, 33554432);
                 if (bytes.Length < 12 || System.Text.Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
                     throw new Exception("需要 WebP 动作图");
-                using (var ms = new MemoryStream(bytes))
-                {
-                    var b = BitmapFrame.Create(ms, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
-                    if (b.PixelWidth != 1536 || (b.PixelHeight != 1872 && b.PixelHeight != 2288))
-                        throw new Exception("动作图应为 1536×1872 或 1536×2288");
-                }
+                var decoded = DecodeSheet(bytes);
                 string hash;
                 using (var sha = System.Security.Cryptography.SHA256.Create()) hash =
                     BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
                 string folder = Path.Combine(dir, "Pets", hash), path = Path.Combine(folder, "spritesheet.webp");
                 if (installed.ContainsKey(path))
                 {
-                    LoadPet(path);
+                    LoadPet(path, decoded);
                     return;
                 }
                 Directory.CreateDirectory(folder);
@@ -99,7 +94,7 @@ partial class Pet : Window
                 {
                     File.WriteAllBytes(path, bytes);
                     installed[path] = title;
-                    LoadPet(path);
+                    LoadPet(path, decoded);
                     File.WriteAllText(Path.Combine(folder, "title.txt"), title);
                 }
                 catch
@@ -111,6 +106,22 @@ partial class Pet : Window
                 return;
             }
             throw new Exception("ZIP 中未找到同一目录下的 pet.json 和 spritesheet.webp");
+        }
+    }
+    void InstallPersonalPets()
+    {
+        foreach (string slug in new[] { "naifrog", "cozy-nailoong", "cozy-goku-super-saiyan-pixel" })
+        {
+            var folder = Path.Combine(dir, "Pets", slug);
+            Directory.CreateDirectory(folder);
+            foreach (string file in new[] { "spritesheet.webp", "pet.json" })
+            {
+                string target = Path.Combine(folder, file);
+                if (File.Exists(target))
+                    continue;
+                using (var source = typeof(Pet).Assembly.GetManifestResourceStream(slug + "." + file)) using (
+                    var output = new FileStream(target, FileMode.CreateNew, FileAccess.Write)) source.CopyTo(output);
+            }
         }
     }
     void Discover()
@@ -136,22 +147,25 @@ partial class Pet : Window
                 string json = File.ReadAllText(Path.Combine(folder, "pet.json"));
                 var m =
                     System.Text.RegularExpressions.Regex.Match(json, "\x22displayName\x22\\s*:\\s*\x22([^\x22]+)\x22");
-                installed[path] = m.Success ? m.Groups[1].Value : Path.GetFileName(folder);
+                installed[path] = Path.GetFileName(folder) == "cozy-nailoong" ? "奶龙"
+                                  : Path.GetFileName(folder) == "cozy-goku-super-saiyan-pixel"
+                                      ? "超级赛亚人悟空 · 像素版"
+                                  : Path.GetFileName(folder) == "naifrog" ? "奶蛙 · 捧腹大笑"
+                                  : m.Success                             ? m.Groups[1].Value
+                                                                          : Path.GetFileName(folder);
             }
             catch
             {
             }
         }
     }
-    string[] names = { "p0", "p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8" };
-    string dir = Path.Combine(Path.GetDirectoryName(typeof(Pet).Assembly.Location), "SproutData");
-    string Guide()
+    string[] names = { "yoyo", "seedy", "codex", "bsod", "dewey", "fireball", "hoots", "null", "rocky", "stacky" };
+    string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SproutData");
+    static byte[] ReadLicense()
     {
-        string path = Path.Combine(dir, "Sprout使用说明-v1.3.2.pdf");
-        if (!File.Exists(path))
-            using (var src = typeof(Pet).Assembly.GetManifestResourceStream("manual.pdf")) using (
-                var dst = new FileStream(path, FileMode.CreateNew, FileAccess.Write)) src.CopyTo(dst);
-        return path;
+        using (var s =
+                   typeof(Pet).Assembly.GetManifestResourceStream("LiquidGlass-LICENSE.txt")) return new BinaryReader(s)
+            .ReadBytes((int)s.Length);
     }
     Image pic = new Image();
     DispatcherTimer timer = new DispatcherTimer();
@@ -164,10 +178,11 @@ partial class Pet : Window
     {
         try
         {
-            File.WriteAllLines(
-                Path.Combine(dir, "Config", "state"),
-                new[] { key.StartsWith(dir, StringComparison.OrdinalIgnoreCase) ? key.Substring(dir.Length).TrimStart(Path.DirectorySeparatorChar) : key,
-                        size.ToString(), Left.ToString(), Top.ToString() });
+            File.WriteAllLines(Path.Combine(dir, "Config", "state"),
+                               new[] { key.StartsWith(dir, StringComparison.OrdinalIgnoreCase)
+                                           ? key.Substring(dir.Length).TrimStart(Path.DirectorySeparatorChar)
+                                           : key,
+                                       size.ToString(), Left.ToString(), Top.ToString() });
         }
         catch
         {
@@ -182,10 +197,10 @@ partial class Pet : Window
         Left = Math.Max(a.Left, Math.Min(a.Right - size, Left));
         Top = Math.Max(a.Top, Math.Min(a.Bottom - size, Top));
     }
-    void LoadPet(string k)
+    void LoadPet(string k, BitmapSource decoded = null)
     {
-        var r = new List<BitmapSource>[11];
-        for (int i = 0; i < 11; i++)
+        var r = new List<BitmapSource>[18];
+        for (int i = 0; i < 18; i++)
             r[i] = new List<BitmapSource>();
         var times = new List<int>();
         if (installed.ContainsKey(k) || Array.IndexOf(names, k) >= 0)
@@ -193,10 +208,10 @@ partial class Pet : Window
             using (var st = installed.ContainsKey(k) ? File.OpenRead(k)
                                                      : typeof(Pet).Assembly.GetManifestResourceStream(k + ".png"))
             {
-                var b = BitmapFrame.Create(st, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                var b = decoded ?? ReadSheet(st);
                 if (b.PixelWidth != 1536 || b.PixelHeight % 208 != 0)
                     throw new Exception();
-                for (int y = 0; y < Math.Min(11, b.PixelHeight / 208); y++)
+                for (int y = 0; y < Math.Min(18, b.PixelHeight / 208); y++)
                     for (int x = 0; x < 8; x++)
                     {
                         var c = new CroppedBitmap(b, new Int32Rect(x * 192, y * 208, 192, 208));
@@ -255,7 +270,7 @@ partial class Pet : Window
         }
         if (r[0].Count == 0)
             throw new Exception();
-        idle = 0;
+        idle = installed.ContainsKey(k) && installed[k] == "奶蛙 · 捧腹大笑" ? 4 : 0;
         rows = r;
         delays = times;
         key = k;
@@ -284,7 +299,7 @@ partial class Pet : Window
         if (rows[a].Count > 0)
         {
             action = a;
-            left = rows[a].Count;
+            left = rows[a].Count * (a >= 11 ? 2 : 1);
             frame = 0;
             Tick();
         }
@@ -326,7 +341,11 @@ partial class Pet : Window
     {
         foreach (string sub in new[] { "Config", "Images", "Pets" })
             Directory.CreateDirectory(Path.Combine(dir, sub));
-        Guide();
+        if (!File.Exists(Path.Combine(dir, "LiquidGlass-LICENSE.txt")))
+            File.WriteAllBytes(Path.Combine(dir, "LiquidGlass-LICENSE.txt"), ReadLicense());
+        UnpackTool("Sprout-MIT.txt");
+        UnpackTool("WebP-LICENSE.txt");
+        InstallPersonalPets();
         Discover();
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -339,11 +358,13 @@ partial class Pet : Window
         var area = SystemParameters.WorkArea;
         Left = area.Right - 200;
         Top = area.Bottom - 190;
-        string id = "p0";
+        string id = @"Pets\cozy-nailoong\spritesheet.webp";
         try
         {
             var s = File.ReadAllLines(Path.Combine(dir, "Config", "state"));
             id = s[0];
+            if (id == "nailoong")
+                id = @"Pets\cozy-nailoong\spritesheet.webp";
             if (id.StartsWith(@"Pets\") || id.StartsWith(@"Images\"))
                 id = Path.Combine(dir, id);
             size = double.Parse(s[1]);
@@ -360,8 +381,24 @@ partial class Pet : Window
         }
         catch
         {
-            LoadPet("p0");
+            try
+            {
+                LoadPet(Path.Combine(dir, "Pets", "cozy-nailoong", "spritesheet.webp"));
+            }
+            catch
+            {
+                LoadPet("yoyo");
+            }
         }
+        var tricks = new DispatcherTimer { Interval = TimeSpan.FromSeconds(22) };
+        int trick = 0;
+        int[] seq = { 14, 16, 6, 17, 15, 3, 9, 8 };
+        tricks.Tick += delegate
+        {
+            if (key == "yoyo" && left == 0 && !IsMouseOver && notice == null && editor == null && care == null)
+                Play(seq[trick++ % seq.Length]);
+        };
+        tricks.Start();
         timer.Tick += delegate
         {
             Tick();
@@ -397,6 +434,8 @@ partial class Pet : Window
             {
             }
             Save();
+            if (IsMouseOver)
+                ShowTools();
         };
         MouseWheel += (o, e) =>
         {
@@ -412,6 +451,7 @@ partial class Pet : Window
         var menu = new ContextMenu();
         ContextMenu = menu;
         SetupAlarm(menu);
+        GlassMenu(menu);
         StartupMenu(menu);
         menu.Items.Add(Item("导入 GIF / PNG…", delegate {
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "图片|*.gif;*.png" };
@@ -424,11 +464,11 @@ partial class Pet : Window
                 Import(dlg.FileName);
         }));
         menu.Items.Add(pets);
-        string[] labelsPet = { "小芽", "桃桃", "橘子", "冰糖", "芋泥", "红豆", "薄荷", "布丁", "米糕" };
+        string[] titles = { "柚柚", "小芽", "小方", "蓝屏仔", "露露", "火球", "啾啾", "零号", "石头", "方块" };
         foreach (string name in names)
         {
             string k = name;
-            pets.Items.Add(Item(labelsPet[Array.IndexOf(names, k)], () => LoadPet(k)));
+            pets.Items.Add(Item(titles[Array.IndexOf(names, k)], () => LoadPet(k)));
         }
         foreach (var pair in installed)
             AddPet(pair.Key);
@@ -444,29 +484,22 @@ partial class Pet : Window
         }
         var acts = new MenuItem { Header = "播放动作" };
         menu.Items.Add(acts);
-        string[] labels = { "向右跑", "向左跑", "挥手", "跳跃", "惊讶", "等待", "工作", "开心", "翻滚", "休息" };
-        for (int i = 1; i < 11; i++)
+        string[] labels = { "向右跑", "向左跑", "挥手", "跳跃", "惊讶",   "等待", "工作", "开心",  "翻滚",
+                            "休息",   "喝水",   "吃饭", "蹭蹭", "吹泡泡", "吹风", "跳舞", "送爱心" };
+        for (int i = 1; i < 18; i++)
         {
             int a = i;
             acts.Items.Add(Item(labels[i - 1], () => Play(a)));
         }
         menu.Opened += delegate
         {
+            ((MenuItem)acts.Items[3]).Header = idle == 4 ? "捧腹大笑" : "跳跃";
             acts.IsEnabled = delays.Count == 0;
-            for (int i = 1; i < 11; i++)
+            for (int i = 1; i < 18; i++)
                 ((MenuItem)acts.Items[i - 1]).Visibility =
                     rows[i].Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         };
-        menu.Items.Add(Item("使用说明 PDF", delegate {
-            try
-            {
-                System.Diagnostics.Process.Start(Guide());
-            }
-            catch
-            {
-                MessageBox.Show("请在 SproutData 中打开说明书。");
-            }
-        }));
+        menu.Items.Add(Item("使用说明", ShowHelp));
         menu.Items.Add(Item("退出", Close));
     }
     [STAThread]
@@ -478,6 +511,7 @@ partial class Pet : Window
             if (!first)
                 return;
             System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+            RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             var app = new Application();
             try
             {
@@ -490,7 +524,3 @@ partial class Pet : Window
         }
     }
 }
-
-
-
-

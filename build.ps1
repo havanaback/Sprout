@@ -1,9 +1,19 @@
-$ErrorActionPreference = 'Stop'
+param([switch]$Test)
+$ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
-$f = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-New-Item -ItemType Directory -Force bin | Out-Null
-$res = 0..8 | ForEach-Object { "/resource:assets\p$_.png,p$_.png" }
-& "$f\csc.exe" /nologo /r:Microsoft.CSharp.dll /optimize+ /target:winexe /platform:x64 /out:bin\Sprout.exe /resource:docs\guide.pdf,manual.pdf /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Runtime.Serialization.dll /reference:$f/WPF/PresentationCore.dll /reference:$f/WPF/PresentationFramework.dll /reference:$f/WPF/WindowsBase.dll /reference:$f/System.Xaml.dll $res src\Sprout.cs src\Reminders.cs src\Startup.cs
-if ($LASTEXITCODE) { throw "Compilation failed" }
-
-
+$f="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$dest="bin"
+$options=@("/target:winexe")
+if($Test){
+    $dest="bin/test-"+[guid]::NewGuid().ToString("N")
+    $options=@("/target:exe","/main:Tester","tests\Smoke.cs")
+}
+New-Item -Force -ItemType Directory $dest | Out-Null
+$res=Get-ChildItem assets/*.png | ForEach-Object {"/resource:$($_.FullName),$($_.Name)"}
+foreach($slug in "naifrog","cozy-nailoong","cozy-goku-super-saiyan-pixel"){
+    foreach($file in "spritesheet.webp","pet.json"){$res+="/resource:assets\$slug\$file,$slug.$file"}
+}
+$src=Get-ChildItem src/*.cs | ForEach-Object {$_.FullName}
+& "$f\csc.exe" /nologo /optimize+ /platform:x64 /win32icon:assets\yoyo.ico /out:$dest\Sprout.exe /resource:LICENSE,Sprout-MIT.txt /resource:assets\chat.txt,chat.txt /resource:vendor\LiquidGlass-LICENSE.txt,LiquidGlass-LICENSE.txt /resource:vendor\dwebp.exe,dwebp.exe /resource:vendor\WebP-LICENSE.txt,WebP-LICENSE.txt /r:Microsoft.CSharp.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Runtime.Serialization.dll /r:$f/WPF/PresentationCore.dll /r:$f/WPF/PresentationFramework.dll /r:$f/WPF/WindowsBase.dll /r:$f/System.Xaml.dll $res $options $src
+if($LASTEXITCODE){throw "Build failed"}
+if($Test){& "$dest/Sprout.exe";if($LASTEXITCODE){throw "Test failed"}}
