@@ -58,15 +58,21 @@ partial class Pet
         if (width != 1536 || (height != 1872 && height != 2288))
             throw new InvalidDataException("动作图应为 1536×1872 或 1536×2288");
         UnpackTool("WebP-LICENSE.txt");
-        var info = new ProcessStartInfo(UnpackTool("dwebp.exe"), "-quiet -pam -o - -- -") {
-            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, CreateNoWindow = true,
-            WorkingDirectory = Environment.SystemDirectory
+        string decoder = UnpackTool("dwebp.exe");
+        string folder = Path.GetDirectoryName(decoder);
+        string filename = Guid.NewGuid().ToString("N") + ".webp";
+        string inputFile = Path.Combine(folder, filename);
+        var info = new ProcessStartInfo(decoder, "-quiet -pam -o - -- " + filename) {
+            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true, WorkingDirectory = folder
         };
         byte[] pixels = new byte[width * height * 4];
-        using (var child = Process.Start(info))
+        try
         {
+            File.WriteAllBytes(inputFile, data);
+            using (var child = Process.Start(info))
+            {
             var task = System.Threading.Tasks.Task.Run(delegate {
-                using (var stdin = child.StandardInput.BaseStream) stdin.Write(data, 0, data.Length);
+
                 using (var output = child.StandardOutput.BaseStream)
                 {
                     string header = "P7\nWIDTH " + width + "\nHEIGHT " + height +
@@ -77,34 +83,39 @@ partial class Pet
                     int pos = 0;
                     while (pos < pixels.Length)
                     {
-                        int n = output.Read(pixels, pos, pixels.Length - pos);
-                        if (n == 0)
-                            throw new EndOfStreamException();
-                        pos += n;
+                    int n = output.Read(pixels, pos, pixels.Length - pos);
+                    if (n == 0)
+                        throw new EndOfStreamException();
+                    pos += n;
                     }
-                }
-            });
-            try
-            {
-                if (!task.Wait(15000) || !child.WaitForExit(2000) || child.ExitCode != 0)
-                    throw new InvalidDataException("WebP 解码失败");
             }
-            finally
-            {
-                if (!child.HasExited)
-                    child.Kill();
-            }
-        }
-        // WPF layered windows expect premultiplied BGRA, including partially transparent edges.
-        for (int i = 0; i < pixels.Length; i += 4)
+        });
+        try
         {
-            int a = pixels[i + 3], red = pixels[i];
-            pixels[i] = (byte)((pixels[i + 2] * a + 127) / 255);
-            pixels[i + 1] = (byte)((pixels[i + 1] * a + 127) / 255);
-            pixels[i + 2] = (byte)((red * a + 127) / 255);
+            if (!task.Wait(15000) || !child.WaitForExit(2000) || child.ExitCode != 0)
+                throw new InvalidDataException("WebP 解码失败");
         }
-        var sheet = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
-        sheet.Freeze();
-        return sheet;
+        finally
+        {
+            if (!child.HasExited)
+                child.Kill();
+        }
     }
+}
+finally
+{
+    File.Delete(inputFile);
+}
+// WPF layered windows expect premultiplied BGRA, including partially transparent edges.
+for (int i = 0; i < pixels.Length; i += 4)
+{
+    int a = pixels[i + 3], red = pixels[i];
+    pixels[i] = (byte)((pixels[i + 2] * a + 127) / 255);
+    pixels[i + 1] = (byte)((pixels[i + 1] * a + 127) / 255);
+    pixels[i + 2] = (byte)((red * a + 127) / 255);
+}
+var sheet = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, width * 4);
+sheet.Freeze();
+return sheet;
+}
 }

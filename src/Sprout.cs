@@ -60,53 +60,59 @@ partial class Pet : Window
                 if (!n.StartsWith("__MACOSX/"))
                     entries[n] = e;
             }
-            foreach (var pair in entries)
+            if (ReadBundle(entries))
+                return;
+            LoadEntries(entries, file);
+        }
+    }
+    void LoadEntries(Dictionary<string, System.IO.Compression.ZipArchiveEntry> entries, string file = "Sprout.zip")
+    {
+        foreach (var pair in entries)
+        {
+            if (!string.Equals(Path.GetFileName(pair.Key), "pet.json", StringComparison.OrdinalIgnoreCase))
+                continue;
+            System.IO.Compression.ZipArchiveEntry sheet;
+            if (!entries.TryGetValue(pair.Key.Substring(0, pair.Key.Length - 8) + "spritesheet.webp", out sheet))
+                continue;
+            var meta = ReadPart(pair.Value, 262144);
+            Manifest info;
+            using (var ms = new MemoryStream(meta)) info =
+                (Manifest) new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Manifest))
+                    .ReadObject(ms);
+            string title = info.displayName ?? info.id ?? Path.GetFileNameWithoutExtension(file);
+            title = title.Replace("\r", " ").Replace("\n", " ").Trim();
+            if (title.Length == 0 || title.Length > 120)
+                throw new Exception("桌宠名称无效");
+            var bytes = ReadPart(sheet, 33554432);
+            if (bytes.Length < 12 || System.Text.Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
+                throw new Exception("需要 WebP 动作图");
+            var decoded = DecodeSheet(bytes);
+            string hash;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) hash =
+                BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
+            string folder = Path.Combine(dir, "Pets", hash), path = Path.Combine(folder, "spritesheet.webp");
+            if (installed.ContainsKey(path))
             {
-                if (!string.Equals(Path.GetFileName(pair.Key), "pet.json", StringComparison.OrdinalIgnoreCase))
-                    continue;
-                System.IO.Compression.ZipArchiveEntry sheet;
-                if (!entries.TryGetValue(pair.Key.Substring(0, pair.Key.Length - 8) + "spritesheet.webp", out sheet))
-                    continue;
-                var meta = ReadPart(pair.Value, 262144);
-                Manifest info;
-                using (var ms = new MemoryStream(meta)) info =
-                    (Manifest) new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Manifest))
-                        .ReadObject(ms);
-                string title = info.displayName ?? info.id ?? Path.GetFileNameWithoutExtension(file);
-                title = title.Replace("\r", " ").Replace("\n", " ").Trim();
-                if (title.Length == 0 || title.Length > 120)
-                    throw new Exception("桌宠名称无效");
-                var bytes = ReadPart(sheet, 33554432);
-                if (bytes.Length < 12 || System.Text.Encoding.ASCII.GetString(bytes, 8, 4) != "WEBP")
-                    throw new Exception("需要 WebP 动作图");
-                var decoded = DecodeSheet(bytes);
-                string hash;
-                using (var sha = System.Security.Cryptography.SHA256.Create()) hash =
-                    BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "");
-                string folder = Path.Combine(dir, "Pets", hash), path = Path.Combine(folder, "spritesheet.webp");
-                if (installed.ContainsKey(path))
-                {
-                    LoadPet(path, decoded);
-                    return;
-                }
-                Directory.CreateDirectory(folder);
-                try
-                {
-                    File.WriteAllBytes(path, bytes);
-                    installed[path] = title;
-                    LoadPet(path, decoded);
-                    File.WriteAllText(Path.Combine(folder, "title.txt"), title);
-                }
-                catch
-                {
-                    installed.Remove(path);
-                    throw;
-                }
-                AddPet(path);
+                LoadPet(path, decoded);
                 return;
             }
-            throw new Exception("ZIP 中未找到同一目录下的 pet.json 和 spritesheet.webp");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                File.WriteAllBytes(path, bytes);
+                installed[path] = title;
+                LoadPet(path, decoded);
+                File.WriteAllText(Path.Combine(folder, "title.txt"), title);
+            }
+            catch
+            {
+                installed.Remove(path);
+                throw;
+            }
+            AddPet(path);
+            return;
         }
+        throw new Exception("ZIP 中未找到同一目录下的 pet.json 和 spritesheet.webp");
     }
     void InstallPersonalPets()
     {
@@ -159,7 +165,8 @@ partial class Pet : Window
             }
         }
     }
-    string[] names = { "yoyo", "seedy", "codex", "bsod", "dewey", "fireball", "hoots", "null", "rocky", "stacky" };
+    string[] names = { "seedy", "codex", "bsod", "dewey", "fireball", "hoots", "null", "rocky", "stacky" };
+
     string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SproutData");
     static byte[] ReadLicense()
     {
@@ -182,7 +189,7 @@ partial class Pet : Window
                                new[] { key.StartsWith(dir, StringComparison.OrdinalIgnoreCase)
                                            ? key.Substring(dir.Length).TrimStart(Path.DirectorySeparatorChar)
                                            : key,
-                                       size.ToString(), Left.ToString(), Top.ToString() });
+                                       baseSize.ToString(), Left.ToString(), Top.ToString() });
         }
         catch
         {
@@ -190,12 +197,15 @@ partial class Pet : Window
     }
     void Resize(double s)
     {
-        size = Math.Min(420, Math.Max(60, s));
-        Width = Height = size;
+        baseSize = Math.Min(420, Math.Max(60, s));
+        size = baseSize * (1 + .4 * affection / MaxBond);
+        Width = size;
+        Height = size + BarSpace;
+        UpdateBond();
         pic.Width = pic.Height = size * .85;
         var a = SystemParameters.WorkArea;
         Left = Math.Max(a.Left, Math.Min(a.Right - size, Left));
-        Top = Math.Max(a.Top, Math.Min(a.Bottom - size, Top));
+        Top = Math.Max(a.Top, Math.Min(a.Bottom - Height, Top));
     }
     void LoadPet(string k, BitmapSource decoded = null)
     {
@@ -211,22 +221,11 @@ partial class Pet : Window
                 var b = decoded ?? ReadSheet(st);
                 if (b.PixelWidth != 1536 || b.PixelHeight % 208 != 0)
                     throw new Exception();
-                for (int y = 0; y < Math.Min(18, b.PixelHeight / 208); y++)
-                    for (int x = 0; x < 8; x++)
-                    {
-                        var c = new CroppedBitmap(b, new Int32Rect(x * 192, y * 208, 192, 208));
-                        var p = new FormatConvertedBitmap(c, PixelFormats.Bgra32, null, 0);
-                        byte[] data = new byte[192 * 208 * 4];
-                        p.CopyPixels(data, 768, 0);
-                        int count = 0;
-                        for (int j = 3; j < data.Length; j += 4)
-                            if (data[j] > 32)
-                                count++;
-                        if (count > 100)
-                            r[y].Add(c);
-                    }
+                SplitSheet(b, r, Math.Min(18, b.PixelHeight / 208));
             }
         }
+        else if (k.EndsWith(".clip"))
+            ReadClip(k, r[0], times);
         else
         {
             using (var src = D.Image.FromFile(k))
@@ -242,8 +241,8 @@ partial class Pet : Window
                 catch
                 {
                 }
-                double scale = Math.Min(1, Math.Min(640.0 / Math.Max(src.Width, src.Height),
-                                                    Math.Sqrt(32000000.0 / n / src.Width / src.Height)));
+                double scale = Math.Min(1, Math.Min(384.0 / Math.Max(src.Width, src.Height),
+                                                    Math.Sqrt(4000000.0 / n / src.Width / src.Height)));
                 int w = Math.Max(1, (int)(src.Width * scale)), h = Math.Max(1, (int)(src.Height * scale));
                 using (var canvas = new D.Bitmap(w, h, D.Imaging.PixelFormat.Format32bppPArgb)) for (int i = 0; i < n;
                                                                                                      i++)
@@ -262,7 +261,7 @@ partial class Pet : Window
                                                  bits.Stride);
                     bm.Freeze();
                     canvas.UnlockBits(bits);
-                    r[0].Add(bm);
+                    r[0].Add(Cut(bm, k));
                     int ms = ds != null && ds.Length >= 4 * i + 4 ? BitConverter.ToInt32(ds, i * 4) * 10 : 100;
                     times.Add(ms <= 0 ? 100 : ms);
                 }
@@ -274,6 +273,8 @@ partial class Pet : Window
         rows = r;
         delays = times;
         key = k;
+        MeasurePet(rows[idle].Count>0?rows[idle][0]:rows[0][0]);
+        ReleaseSheet();
         frame = row = left = 0;
         Tick();
         Save();
@@ -316,12 +317,7 @@ partial class Pet : Window
             }
             if (ext != ".gif" && ext != ".png")
                 throw new Exception("请选择 GIF 或 PNG");
-            string path = Path.Combine(dir, "Images", "mine" + ext);
-            LoadPet(file);
-            if (!String.Equals(path, file, StringComparison.OrdinalIgnoreCase))
-                File.Copy(file, path, true);
-            key = path;
-            Save();
+            InstallImage(file);
         }
         catch (Exception e)
         {
@@ -346,6 +342,7 @@ partial class Pet : Window
         UnpackTool("Sprout-MIT.txt");
         UnpackTool("WebP-LICENSE.txt");
         InstallPersonalPets();
+
         Discover();
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -353,12 +350,15 @@ partial class Pet : Window
         Topmost = true;
         ShowInTaskbar = false;
         ResizeMode = ResizeMode.NoResize;
-        Content = pic;
+        stage.Children.Add(pic);
+        SetupBond();
+        ReadPrefs();
         AllowDrop = true;
         var area = SystemParameters.WorkArea;
         Left = area.Right - 200;
         Top = area.Bottom - 190;
-        string id = @"Pets\cozy-nailoong\spritesheet.webp";
+        string id = Path.Combine(dir, "Pets", "cozy-nailoong", "spritesheet.webp");
+
         try
         {
             var s = File.ReadAllLines(Path.Combine(dir, "Config", "state"));
@@ -367,14 +367,14 @@ partial class Pet : Window
                 id = @"Pets\cozy-nailoong\spritesheet.webp";
             if (id.StartsWith(@"Pets\") || id.StartsWith(@"Images\"))
                 id = Path.Combine(dir, id);
-            size = double.Parse(s[1]);
+            baseSize = double.Parse(s[1]);
             Left = double.Parse(s[2]);
             Top = double.Parse(s[3]);
         }
         catch
         {
         }
-        Resize(size);
+        Resize(baseSize);
         try
         {
             LoadPet(id);
@@ -387,59 +387,68 @@ partial class Pet : Window
             }
             catch
             {
-                LoadPet("yoyo");
+                LoadPet("seedy");
             }
         }
-        var tricks = new DispatcherTimer { Interval = TimeSpan.FromSeconds(22) };
-        int trick = 0;
-        int[] seq = { 14, 16, 6, 17, 15, 3, 9, 8 };
-        tricks.Tick += delegate
-        {
-            if (key == "yoyo" && left == 0 && !IsMouseOver && notice == null && editor == null && care == null)
-                Play(seq[trick++ % seq.Length]);
-        };
-        tricks.Start();
         timer.Tick += delegate
         {
             Tick();
         };
         timer.Start();
         pic.RenderTransformOrigin = new Point(.5, .85);
-        var pulse = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(40) };
-        pulse.Tick += delegate
-        {
-            double t = Math.Sin(Environment.TickCount * .003);
-            var tr = new TransformGroup();
-            if (delays.Count == 1)
-            {
-                tr.Children.Add(new ScaleTransform(1 - .018 * t, 1 + .03 * t));
-                tr.Children.Add(new RotateTransform(IsMouseOver ? 6 : 1.8 * t));
-            }
-            tr.Children.Add(new TranslateTransform(0, size * .023 * t));
-            pic.RenderTransform = tr;
-        };
-        pulse.Start();
+        StartMotion();
         MouseEnter += delegate
         {
             Play(4);
         };
-        MouseLeftButtonDown += delegate
+        Point press = new Point();
+        bool clickPending = false;
+        MouseLeftButtonDown += (sender, e) =>
         {
+            press = e.GetPosition(this);
+            clickPending = e.ClickCount == 1 && CaptureMouse();
             Play(3);
-            try
-            {
-                DragMove();
-            }
-            catch
-            {
-            }
+        };
+        LostMouseCapture += delegate { clickPending = false; };
+        MouseMove += (sender, e) =>
+        {
+            if (!clickPending || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
+                return;
+            var delta = e.GetPosition(this) - press;
+            if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
+                return;
+            clickPending = false;
+            ReleaseMouseCapture();
+            try { DragMove(); }
+            catch (InvalidOperationException) { }
+            Resize(baseSize);
             Save();
-            if (IsMouseOver)
+        };
+        MouseLeftButtonUp += (sender, e) =>
+        {
+            if (!clickPending) return;
+            clickPending = false;
+            ReleaseMouseCapture();
+            var delta = e.GetPosition(this) - press;
+            if (IsMouseOver && Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
                 ShowTools();
         };
         MouseWheel += (o, e) =>
         {
-            Resize(size + (e.Delta > 0 ? 12 : -12));
+            double prev = size;
+            Resize(baseSize + (e.Delta > 0 ? 12 : -12));
+            if (prev <= 136 && size > 136 && delays.Count == 0 && rows[0][0].PixelWidth == 96)
+            {
+                try
+                {
+                    LoadPet(key);
+                }
+                catch (IOException)
+                {
+                }
+            }
             Save();
         };
         Drop += (o, e) =>
@@ -450,6 +459,7 @@ partial class Pet : Window
         };
         var menu = new ContextMenu();
         ContextMenu = menu;
+        SetupPlus(menu);
         SetupAlarm(menu);
         GlassMenu(menu);
         StartupMenu(menu);
@@ -464,7 +474,8 @@ partial class Pet : Window
                 Import(dlg.FileName);
         }));
         menu.Items.Add(pets);
-        string[] titles = { "柚柚", "小芽", "小方", "蓝屏仔", "露露", "火球", "啾啾", "零号", "石头", "方块" };
+        string[] titles = { "小芽", "小方", "蓝屏仔", "露露", "火球", "啾啾", "零号", "石头", "方块" };
+
         foreach (string name in names)
         {
             string k = name;
@@ -482,22 +493,21 @@ partial class Pet : Window
                 it.IsEnabled = File.Exists(file);
             };
         }
-        var acts = new MenuItem { Header = "播放动作" };
-        menu.Items.Add(acts);
-        string[] labels = { "向右跑", "向左跑", "挥手", "跳跃", "惊讶",   "等待", "工作", "开心",  "翻滚",
-                            "休息",   "喝水",   "吃饭", "蹭蹭", "吹泡泡", "吹风", "跳舞", "送爱心" };
-        for (int i = 1; i < 18; i++)
+        var clip = Item("我的视频", () =>
+                                    {
+                                        try
+                                        {
+                                            LoadPet(Path.Combine(dir, "Images", "mine.clip"));
+                                        }
+                                        catch
+                                        {
+                                            MessageBox.Show("无法读取视频桌宠");
+                                        }
+                                    });
+        if (File.Exists(Path.Combine(dir, "Images", "mine.clip"))) pets.Items.Add(clip);
+        pets.SubmenuOpened += delegate
         {
-            int a = i;
-            acts.Items.Add(Item(labels[i - 1], () => Play(a)));
-        }
-        menu.Opened += delegate
-        {
-            ((MenuItem)acts.Items[3]).Header = idle == 4 ? "捧腹大笑" : "跳跃";
-            acts.IsEnabled = delays.Count == 0;
-            for (int i = 1; i < 18; i++)
-                ((MenuItem)acts.Items[i - 1]).Visibility =
-                    rows[i].Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            clip.IsEnabled = File.Exists(Path.Combine(dir, "Images", "mine.clip"));
         };
         menu.Items.Add(Item("使用说明", ShowHelp));
         menu.Items.Add(Item("退出", Close));

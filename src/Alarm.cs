@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-[assembly:System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.0.8.0")]
 partial class Pet
 {
     readonly DispatcherTimer alarm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -114,6 +114,10 @@ partial class Pet
     }
     void CheckAlarm(DateTime now)
     {
+        if (!IsVisible)
+            return;
+        CheckClothing();
+        UpdateStatus();
         RestBar();
         if (notice != null)
             return;
@@ -129,7 +133,7 @@ partial class Pet
             ShowAlarm(p);
             return;
         }
-        if (editor == null)
+        if (editor == null && (!Focusing || care != null))
             CheckCare(now);
     }
     readonly string[] needs = { "给我喝点水吧", "肚子咕咕叫了", "有点无聊，摸摸我吧" };
@@ -174,7 +178,7 @@ partial class Pet
             int n = int.Parse(lines[0]);
             if (new[] { 0, 15, 30, 60, 120 }.Contains(n))
                 interval = n;
-            affection = Math.Max(0, int.Parse(lines[1]));
+            affection = Math.Min(MaxBond,Math.Max(0, int.Parse(lines[1])));
             for (int i = 0; i < 3; i++)
                 times[i] = new DateTime(long.Parse(lines[i + 2]), DateTimeKind.Utc);
         }
@@ -182,23 +186,17 @@ partial class Pet
         {
             ResetCare(DateTime.UtcNow);
         }
+        Resize(baseSize);
         SaveCare();
         LoadChat();
         var group = new MenuItem();
         menu.Items.Add(group);
         menu.Opened += delegate
         {
-            group.Header = "陪伴桌宠  ·  亲密度 " + affection;
+            group.Header = "陪伴桌宠  ·  亲密度 " + affection + " / 1000";
             group.Items.Clear();
-            for (int j = 0; j < 3; j++)
-            {
-                int i = j;
-                string status = interval == 0 ? ""
-                                : times[i] <= DateTime.UtcNow
-                                    ? "  ·  需要你"
-                                    : "  ·  " + Math.Ceiling((times[i] - DateTime.UtcNow).TotalMinutes) + " 分钟后";
-                group.Items.Add(Item(verbs[i] + status, delegate { Interact(i); }));
-            }
+            group.Items.Add(
+                new MenuItem { Header = "Lv." + Level + "  " + Rank + "   ·   " + Stats(), IsEnabled = false });
             group.Items.Add(new Separator());
             var freq = new MenuItem { Header = "主动撒娇间隔" };
             foreach (int val in new[] { 15, 30, 60, 120, 0 })
@@ -230,6 +228,7 @@ partial class Pet
                 frequency.Items.Add(option);
             }
             group.Items.Add(frequency);
+            WeatherMenu(group);
             var say = Item("说句话", SayHello);
             say.IsEnabled = notice == null && editor == null && asking < 0;
             group.Items.Add(say);
@@ -272,12 +271,20 @@ partial class Pet
     }
     void CheckCare(DateTime now)
     {
+        if(clothing!=null)return;
         if (care != null)
         {
             if (care.ContextMenu != null && care.ContextMenu.IsOpen)
                 return;
             if (now >= hideAt)
+            {
+                bool missed=asking>=0;
                 DismissCare();
+                if(missed){
+                    ChangeBond(-50);
+                    SaveCare();
+                }
+            }
             return;
         }
         if (toolsPill != null || ContextMenu.IsOpen)
@@ -301,22 +308,23 @@ partial class Pet
                 times[j] = earliest;
         }
         SaveCare();
-        Bubble(i, needs[i], 30);
+        Bubble(i, needs[i], 60);
         Play(6);
     }
     void Interact(int i)
     {
+        if(clothing!=null)return;
         if (notice != null || editor != null)
             return;
         bool wanted = asking == i;
         DismissCare();
-        int score = wanted ? 3 : 1;
-        affection += score;
+        int score = ChangeBond(wanted ? 3 : 1);
+        Reward(i, score);
         if (interval > 0)
             times[i] = DateTime.UtcNow.AddMinutes(3 * interval);
         SaveCare();
-        Bubble(-1, thanks[i] + "  ♥ +" + score, 3);
-        Play(key == "yoyo" ? 11 + i : 8);
+        Bubble(-1, thanks[i] + (score==0?"  ♥ 已满":"  ♥ +" + score), 3);
+        Play(8);
     }
     bool chatter = true;
     int chatMode = 1;
@@ -343,7 +351,7 @@ partial class Pet
         try
         {
             if (File.Exists(Config("recent.txt")))
-                recent.AddRange(File.ReadAllLines(Config("recent.txt")).Take(80));
+                recent.AddRange(File.ReadAllLines(Config("recent.txt")).Where(sayings.Contains).Distinct().Take(sayings.Count));
         }
         catch (IOException)
         {
@@ -362,34 +370,24 @@ partial class Pet
         ScheduleChat();
         SaveCare();
     }
-    string PickLine(int hour)
+    string PickLine()
     {
-        string tag = hour < 6 ? "[夜]" : hour < 12 ? "[早]" : hour < 18 ? "[午]" : "[晚]";
-        var pool = new List<string>();
-        foreach (string raw in sayings)
-        {
-            string s = raw;
-            if (raw.StartsWith("["))
-            {
-                if (!raw.StartsWith(tag) && !(affection >= 10 && raw.StartsWith("[亲]")))
-                    continue;
-                s = raw.Substring(3);
-            }
-            if (!recent.Contains(s))
-                pool.Add(s);
-        }
+        string last = recent.LastOrDefault();
+        if (recent.Count >= sayings.Count)
+            recent.Clear();
+        var pool = sayings.Where(line => !recent.Contains(line) && line != last).ToList();
         string text = pool[rng.Next(pool.Count)];
         recent.Add(text);
-        if (recent.Count > 80)
-            recent.RemoveAt(0);
         return text;
     }
     void SayHello()
     {
+        RefreshWeather(false);
+        if(clothing!=null)return;
         if (editor != null || notice != null || asking >= 0)
             return;
         DismissCare();
-        string text = PickLine(DateTime.Now.Hour);
+        string text = PickLine();
         try
         {
             File.WriteAllLines(Config("recent.txt"), recent);
@@ -404,45 +402,27 @@ partial class Pet
         ScheduleChat();
         Play(3);
     }
-    void Tail(Window w, StackPanel stack)
+    // The transparent 20-DIP window margin leaves room for the shadow and pointer.
+    static readonly Geometry PointLeft = Geometry.Parse("M12,0 Q10,5 0,9 Q10,13 12,18 Z");
+    static readonly Geometry PointRight = Geometry.Parse("M0,0 Q2,5 12,9 Q2,13 0,18 Z");
+    static readonly Geometry PointUp = Geometry.Parse("M0,12 Q5,10 9,0 Q13,10 18,12 Z");
+    static readonly Geometry PointDown = Geometry.Parse("M0,0 Q5,2 9,12 Q13,2 18,0 Z");
+    static double Limit(double value,double low,double high)
     {
-        var anchor = new Canvas { Height = 0, IsHitTestVisible = false };
-        var tip = new System.Windows.Shapes.Path { Fill = Brushes.White };
-        anchor.Children.Add(tip);
-        stack.Children.Insert(0, anchor);
-        Action move = delegate
-        {
-            bool below = w.Top >= Top;
-            tip.Data = Geometry.Parse(below ? "M0,12 L10,0 L20,12 Z" : "M0,0 L10,12 L20,0 Z");
-            Canvas.SetLeft(tip, Math.Max(0, Math.Min(stack.ActualWidth - 20, Left + Width / 2 - w.Left - 50)));
-            Canvas.SetTop(tip, below ? -21 : stack.ActualHeight + 9);
-        };
-        w.ContentRendered += delegate
-        {
-            move();
-        };
-        w.LocationChanged += delegate
-        {
-            move();
-        };
-        stack.SizeChanged += delegate
-        {
-            move();
-        };
-        EventHandler track = delegate
-        {
-            move();
-        };
-        LocationChanged += track;
-        w.Closed += delegate
-        {
-            LocationChanged -= track;
-        };
+        return Math.Max(low,Math.Min(high,value));
     }
+    static int SpeechSide(Rect area, Rect pet, double width)
+    {
+        double right=area.Right-pet.Right, left=pet.Left-area.Left;
+        if(Math.Max(left,right)<width-8) return 0;
+        return right>=left?1:-1;
+    }
+    bool salaryVisible;
+    Action repositionStatus;
     void Bubble(int i, string text, int seconds)
     {
         var stack = new StackPanel();
-        var w = PanelFor(stack, true);
+        var w = PanelFor(stack, true, true);
         PauseIdle();
         care = w;
         asking = i;
@@ -452,7 +432,6 @@ partial class Pet
         var shell = (Border)w.Content;
         shell.Padding = new Thickness(20, 10, 20, 10);
         shell.CornerRadius = new CornerRadius(19);
-        Tail(w, stack);
         if (i == -2)
         {
             w.ContextMenu = new ContextMenu();
@@ -568,7 +547,7 @@ partial class Pet
             new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 17, Direction = 270, ShadowDepth = 4,
                                                                 Opacity = .24, Color = Color.FromRgb(20, 32, 51) };
     }
-    Window PanelFor(StackPanel stack, bool popup)
+    Window PanelFor(StackPanel stack, bool popup, bool speech = false)
     {
         var w = new Window { Owner = this,
                              Topmost = true,
@@ -595,24 +574,57 @@ partial class Pet
         Glass(skin);
         if (!popup)
             w.Width = 418;
+        bool status = stack == statusStack;
+        var tip = new System.Windows.Shapes.Path { Fill = Brushes.White, IsHitTestVisible = false };
+        if (speech || status)
+        {
+            var anchor = new Canvas { Height = 0, IsHitTestVisible = false };
+            anchor.Children.Add(tip);
+            stack.Children.Insert(0, anchor);
+        }
         Action position = delegate
         {
             Rect a = SystemParameters.WorkArea;
+            bool beside = speech || (status && salaryVisible);
+            if (status) tip.Visibility = beside ? Visibility.Visible : Visibility.Collapsed;
+            double width=w.ActualWidth, height=w.ActualHeight;
+            Rect body=VisiblePet();
+            int side = beside ? SpeechSide(a,body,width) : 0;
+            double padX=skin.Padding.Left+skin.BorderThickness.Left;
+            double padY=skin.Padding.Top+skin.BorderThickness.Top;
+            if (side != 0)
+            {
+                double mouth=body.Top+body.Height*.55;
+                w.Left=side>0 ? body.Right-3 : body.Left-width+3;
+                w.Top=Limit(mouth-height/2,a.Top-12,a.Bottom-height+12);
+                tip.Data=side>0 ? PointLeft : PointRight;
+                Canvas.SetLeft(tip,(side>0 ? -11 : width-41)-padX);
+                Canvas.SetTop(tip,Limit(mouth-w.Top,36,height-36)-29-padY);
+                return;
+            }
             w.Left = Math.Max(a.Left, Math.Min(a.Right - w.ActualWidth, Left + (Width - w.ActualWidth) / 2));
             if (popup)
             {
                 double y = Top + Height - 18;
-                if (w == toolsPill && care != null && care.Top >= Top && Top - w.ActualHeight + 18 >= a.Top)
+                if (w == toolsPill && care != null && care.Top >= Top + Height - 20 && Top - w.ActualHeight + 18 >= a.Top)
                     y = Top - w.ActualHeight + 18;
                 if (y + w.ActualHeight > a.Bottom + 18)
                     y = Top - w.ActualHeight + 18;
                 w.Top = Math.Max(a.Top, Math.Min(a.Bottom + 16 - w.ActualHeight, y));
+                if (beside)
+                {
+                    bool below=w.Top>=Top;
+                    tip.Data=below ? PointUp : PointDown;
+                    Canvas.SetLeft(tip,Limit(Left+Width/2-w.Left,40,width-40)-29-padX);
+                    Canvas.SetTop(tip,(below ? -11 : height-41)-padY);
+                }
                 return;
             }
             w.Top = Math.Max(a.Top,
                              Math.Min(a.Bottom - w.ActualHeight,
                                       Top - w.ActualHeight - 6 >= a.Top ? Top - w.ActualHeight - 6 : Top + Height + 6));
         };
+        if(status) repositionStatus=position;
         w.SizeChanged += delegate
         {
             position();
@@ -687,7 +699,6 @@ partial class Pet
         MouseEnter += delegate
         {
             hideTools.Stop();
-            ShowTools();
         };
         MouseLeave += delegate
         {
@@ -696,11 +707,6 @@ partial class Pet
         PreviewMouseLeftButtonDown += delegate
         {
             HideTools();
-        };
-        MouseLeftButtonUp += delegate
-        {
-            if (IsMouseOver)
-                ShowTools();
         };
         menu.Opened += delegate
         {
@@ -764,7 +770,7 @@ partial class Pet
         skin.CornerRadius = new CornerRadius(22);
         stack.Children.Add(ToolButton("编辑新提醒",
                                       "M10 4 H6 Q3 4 3 7 V16 Q3 19 6 19 H15 Q18 19 18 16 V12 M8 14 L9 10.7 L16.5 3.2 " +
-                                      "Q18 1.7 19.5 3.2 Q21 4.7 19.5 6.2 L12 13.7 L8 14 Z",
+                                          "Q18 1.7 19.5 3.2 Q21 4.7 19.5 6.2 L12 13.7 L8 14 Z",
                                       delegate { EditAlarm(null); }));
         stack.Children.Add(
             new Border { Width = 1, Height = 19, Background = new SolidColorBrush(Color.FromArgb(55, 60, 65, 80)) });
@@ -795,23 +801,20 @@ partial class Pet
     bool shuttingDown;
     void RestBar()
     {
-        if (shuttingDown || !IsVisible || toolsPill != null || editor != null || notice != null || care != null ||
+        if (clothing!=null || shuttingDown || !IsVisible || toolsPill != null || editor != null || notice != null || care != null ||
             ContextMenu.IsOpen)
             return;
         if (idleBar == null)
         {
-            idleBar = PanelFor(new StackPanel { Height = 4 }, true);
-            idleBar.Width = 66;
+            idleBar = PanelFor(statusStack, true);
+            statusStack.Children.Add(statusText);
+            UpdateStatus();
             idleBar.Title = "Sprout · 悬浮条";
             var b = (Border)idleBar.Content;
             b.Padding = new Thickness(0);
-            b.CornerRadius = new CornerRadius(4);
+            b.CornerRadius = new CornerRadius(13);
             b.Effect =
                 new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = .22 };
-            idleBar.MouseEnter += delegate
-            {
-                ShowTools();
-            };
         }
         if (!idleBar.IsVisible)
             idleBar.Show();

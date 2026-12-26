@@ -4,58 +4,78 @@
 
 奶龙嗦着面，还记得提醒你喝水。点一下声波，看看奶蛙今天想说什么。
 
-<a href="https://github.com/havanaback/Sprout/blob/main/docs/Sprout-25s.mp4"><img src="docs/noodles.gif" width="31%" alt="奶龙吃面与奶蛙大笑"> <img src="docs/reminder.gif" width="31%" alt="Windows 实录，悬停后填写喝水提醒"> <img src="docs/laugh.gif" width="31%" alt="点击声波，奶蛙弹出日常气泡"></a>
+<a href="https://github.com/havanaback/Sprout/blob/main/docs/Sprout-25s.mp4"><img src="docs/noodles.gif" width="31%" alt="奶龙吃面与奶蛙大笑"> <img src="docs/reminder.gif" width="31%" alt="Windows 实录，旧版演示，填写喝水提醒"> <img src="docs/laugh.gif" width="31%" alt="点击声波，奶蛙弹出日常气泡"></a>
 
 ### [▶ 打开 25 秒有声视频](https://github.com/havanaback/Sprout/blob/main/docs/Sprout-25s.mp4)　·　[下载 MP4](https://raw.githubusercontent.com/havanaback/Sprout/main/docs/Sprout-25s.mp4)
 
-前 10 秒看自定义换宠，后 15 秒看 Windows 实录。点击上方任意动图进入视频页。
+视频为旧版实录。新版请单击桌宠打开工具栏，点铅笔添加提醒，点声波听它说句话。
 
 **[下载便携包 ZIP](https://github.com/havanaback/Sprout/releases/latest/download/Sprout-Personal.zip)**　 · 　[直接下载 EXE](https://github.com/havanaback/Sprout/releases/latest/download/Sprout.exe)　 · 　[版本记录](https://github.com/havanaback/Sprout/releases)
 
-Windows x64　 · 　自用整合版 v1.8.0　 · 　13 款桌宠
+Windows x64　 · 　自用整合版 v2.0.8　 · 　12 款桌宠
 
 </div>
 
-## 第一次打开
+> [!IMPORTANT]
+> 本自用整合版仅供个人学习、技术研究与非商业体验。未经相关权利人授权，不得将本整合包用于销售、付费分发、商业推广、捆绑收费或其他营利活动。已按独立许可证发布的代码和组件，仍按各自许可证使用。角色及第三方素材不因收录在本仓库而获得 MIT 授权。
 
-把 ZIP 解压到可写的文件夹，双击 **Sprout.exe**。首次启动会在桌面右下角看到奶龙。按住左键拖动它，滚轮可以调大小。无需安装 Codex。
+## 初次见面
 
-| 想做什么 | 怎么操作 |
+下载并完整解压便携包到可写文件夹，运行 **Sprout.exe**。全新配置默认显示奶龙。升级时先退出旧版，再替换程序并保留原来的 SproutData 文件夹。已有配置会恢复上次选择的伙伴。
+
+| 我想…… | 操作 |
 | --- | --- |
-| 换个搭子 | 右键 → **切换桌宠**，试试奶蛙的捧腹大笑或柚柚的 18 组动作。 |
-| 定个喝水提醒 | 鼠标移到桌宠上，点铅笔，输入「喝一杯水」和间隔分钟数，按回车。点铃铛查看所有提醒。 |
-| 摸摸头 | 在桌宠头顶来回滑动鼠标。右键 → **陪伴桌宠**，还能喂水、喂饭或调整气泡频率。 |
-| 导入自己的素材 | 把 GIF、PNG 或兼容 ZIP 拖到桌宠上。压缩包内的 pet.json 与 spritesheet.webp 需在同一目录。 |
+| 移动、缩放 | 左键拖动，滚轮调大小 |
+| 换个伙伴 | 右键 → 切换桌宠。共 12 款，含奶龙、奶蛙·捧腹大笑、超级赛亚人悟空·像素版 |
+| 添加循环提醒 | 左键单击桌宠后点铅笔，填写内容和分钟数，按回车保存。铃铛数字显示提醒总数 |
+| 日常互动 | 右键 → 陪伴桌宠。来回移动鼠标也可轻抚。主动撒娇和 120 句气泡（60 条土味情话、60 条网络热梗，轮完再重复，重启接续）可单独关闭 |
+| 自定义桌宠 | 拖入 GIF、PNG 或兼容的 ZIP 包。ZIP 的同一目录需有 pet.json 和 spritesheet.webp |
+| 查看说明 | 右键 → 使用说明，内含操作、隐私、卸载和反馈入口 |
 
-**提醒从你确认的那一刻重新计时。** 比如 10:30 提醒喝水，10:38 才点确认，设定的 30 分钟就从 10:38 开始算。下一次是 11:08，其他提醒照常运行。
+每条提醒独立计时。比如 10:30 到点，10:38 点击确认，30 分钟后的下一次提醒就是 11:08。点击「不再提醒」只移除当前这一条。程序退出期间无法提醒。
 
-<details>
-<summary>安装、隐私与卸载</summary>
+## 右键菜单
 
-程序未签名，请核对发布页的 SHA-256。升级前先退出旧版，替换 EXE，保留旁边的 SproutData 文件夹。配置、提醒和导入的素材都在里面，程序退出期间不会弹出提醒。
+| 菜单 | 用法 |
+| --- | --- |
+| 陪伴桌宠 | 查看水分、饱腹、心情、精力和亲密度。桌宠撒娇时可以直接在气泡上回应。 |
+| 番茄专注 | 默认专注 25 分钟、休息 5 分钟。专注时暂停闲聊并保留循环提醒。 |
+| 工资与下班倒计时 | 默认显示工作时间状态，按 09:00 到 18:00、双休计算。工资条与说话气泡优先显示在桌宠左右。填写月薪后分两行显示今日估算收入和下班倒计时，金额与时间加粗，每秒更新，按当月工作日和工时均摊，未计节假日与午休。 |
 
-液态玻璃开启时，程序会在本机内存中读取胶囊下方的小块背景以显示折射效果，可右键关闭。开机自启动默认关闭。卸载时先取消自启动并退出，备份所需数据后删除程序目录。
+**Ctrl + Alt + H** 隐藏或恢复桌宠及附属窗口。隐藏时到期的提醒将在恢复后显示。快捷键被其他软件占用时不可用。
 
-</details>
 
-<details>
-<summary>从源码构建与测试</summary>
+## 穿衣与带伞提醒
 
-使用 Windows x64、PowerShell 和带 WPF 编译器的 .NET Framework 4.8，在仓库根目录运行以下命令。
+默认使用 [ipwho.is](https://ipwho.is/) 根据出口 IP 估算城市，向 [Open-Meteo](https://open-meteo.com/) 查询城市附近的气温和降雨预报。高温、低温或预计有雨时会弹出提醒，点「知道啦」才收起。使用代理时城市可能不准，可在右键 → 陪伴桌宠 → 穿衣与带伞提醒中纠正或关闭。
+
+## 亲密度与成长
+
+头顶显示亲密度，最高 1000。主动互动加 1，完成照顾任务或专注加 3。满值时比滚轮设定的基础大小大 40%。点「稍后」可推迟照顾任务。
+
+## 本机数据与卸载
+
+工资设置在本机以明文保存。配置、提醒内容、亲密度和导入素材保存在程序旁的 SproutData 中。请勿把个人数据文件夹上传到公开仓库。开启液态玻璃时，程序会在内存中读取胶囊覆盖区域的背景用于折射渲染，可在右键菜单关闭。WebP 解码器会解包至本地运行。
+
+「开机自启动」默认关闭，开启后在当前用户的启动文件夹创建快捷方式。卸载前先取消勾选并退出，备份需要的素材，再删除程序目录。此版本未进行数字签名。
+
+## 从源码构建
+
+使用 64 位 Windows、PowerShell 和带有 WPF 编译器的 .NET Framework 4.8。在项目根目录执行以下命令。
 
 ```powershell
 .\build.ps1
 .\build.ps1 -Test
 ```
 
-输出为 bin/Sprout.exe，测试使用独立配置检查角色加载和动画帧数。
+程序输出到 bin/Sprout.exe。测试使用独立目录，检查默认选择、12 款桌宠加载和 120 条气泡轮播。
 
-</details>
+## 素材与许可
 
-## 使用与联系
+- Sprout 开源代码适用 [MIT 许可证](LICENSE)。历史版本中已授予的许可不变。
+- 部分素材来自 Codex 桌宠资源、[奶蛙项目](https://github.com/timerring/codex-pet-naiwa)、[PetsCodex 奶龙](https://github.com/mn8821236/petscodex/tree/main/cozy-nailoong) 和 [PetsCodex 悟空](https://github.com/mn8821236/petscodex/tree/main/cozy-goku-super-saiyan-pixel)。本项目与相关品牌及角色权利人无官方合作关系。第三方角色和素材的权利归各自权利人所有，未确认其公开再分发或商业授权。
+- 液态玻璃交互参考 [Liquid Glass](https://github.com/bilalgursen/liquid-glass)，附[许可文本](vendor/LiquidGlass-LICENSE.txt)。内置 [Google WebP 1.6.0 解码工具](https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.6.0-windows-x64.zip)，附[许可文本](vendor/WebP-LICENSE.txt)。
 
-本页提供自用整合版。视频中的「商品版不含上述角色」指另行制作的商品版。两版素材不同。
+## 权利人联系与侵权处理
 
-**仅供个人学习与技术参考。未经相关权利人授权，不得将整合包用于商业用途。** 独立授权的代码和组件仍按其各自许可使用。角色及素材权利归各自权利人所有。
-
-[查看素材来源与许可](NOTICES.md)　·　[如有侵权，请联系作者](https://github.com/havanaback/Sprout/issues/new)
+如您认为项目中的代码、图片、角色、名称或其他内容侵犯了您的合法权益，请通过 [GitHub Issues 联系作者](https://github.com/havanaback/Sprout/issues/new)，标题建议使用「权利反馈 + 涉及内容」。请提供具体文件或页面链接、权利依据及希望采取的措施，便于维护者核实并视情况更正、替换或移除。Issues 公开可见，请勿上传身份证件、私人联系方式或未公开的授权合同。
