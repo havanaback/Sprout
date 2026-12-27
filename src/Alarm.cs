@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-[assembly:System.Reflection.AssemblyVersion("2.0.8.0")]
+[assembly:System.Reflection.AssemblyVersion("2.2.4.0")]
 partial class Pet
 {
     readonly DispatcherTimer alarm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -217,7 +217,7 @@ partial class Pet
             talk.ToolTip = "点击气泡收起，右键气泡可关闭自动说话";
             group.Items.Add(talk);
             var frequency = new MenuItem { Header = "说话频率  ·  " + speeds[chatMode] };
-            for (int j = 0; j < speeds.Length; j++)
+            foreach (int j in new[]{0,1,2,3,5,4,6})
             {
                 int selected = j;
                 var option = Item(speeds[j], delegate {
@@ -327,15 +327,15 @@ partial class Pet
         Play(8);
     }
     bool chatter = true;
-    int chatMode = 1;
+    int chatMode = 5;
     DateTime nextChat;
     readonly Random rng = new Random();
     readonly List<string> recent = new List<string>();
     readonly List<string> sayings = new List<string>();
-    readonly string[] speeds = { "30–60 秒", "1–3 分钟", "3–5 分钟", "5–10 分钟", "12 分钟" };
+    readonly string[] speeds = { "30–60 秒", "1–3 分钟", "3–5 分钟", "5–10 分钟", "12 分钟", "10 分钟", "15 分钟" };
     void ScheduleChat()
     {
-        int[] low = { 30, 60, 180, 300, 720 }, high = { 60, 180, 300, 600, 720 };
+        int[] low = { 30, 60, 180, 300, 720, 600, 900 }, high = { 60, 180, 300, 600, 720, 600, 900 };
         nextChat = DateTime.UtcNow.AddSeconds(rng.Next(low[chatMode], high[chatMode] + 1));
     }
     void LoadChat()
@@ -360,7 +360,6 @@ partial class Pet
         {
         }
         ScheduleChat();
-        nextChat = DateTime.UtcNow.AddSeconds(20);
     }
     void SetChat(bool value)
     {
@@ -816,7 +815,7 @@ partial class Pet
             b.Effect =
                 new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 6, ShadowDepth = 1, Opacity = .22 };
         }
-        if (!idleBar.IsVisible)
+        if (!idleBar.IsVisible && !string.IsNullOrEmpty(lastStatus))
             idleBar.Show();
     }
     void PauseIdle()

@@ -46,6 +46,10 @@ partial class Pet
         bondBar.BorderBrush = new SolidColorBrush(Color.FromArgb(40, 54, 44, 58));
         bondBar.Height = 19;
         bondBar.Padding = new Thickness(6, 0, 6, 0);
+        bondBar.IsHitTestVisible = false;
+        bondBar.Visibility = Visibility.Collapsed;
+        stage.MouseEnter += delegate { bondBar.Visibility = Visibility.Visible; };
+        stage.MouseLeave += delegate { bondBar.Visibility = Visibility.Collapsed; };
         root.Children.Add(bondBar);
         Content = root;
     }
@@ -57,7 +61,6 @@ partial class Pet
         scoreText.Text = affection.ToString();
         scoreText.Visibility = size < 84 ? Visibility.Collapsed : Visibility.Visible;
         bondBar.Margin = new Thickness(0, Math.Max(0, head * size - 6), 0, 0);
-        bondBar.ToolTip = "亲密度  " + affection + " / 1000";
     }
     int ChangeBond(int delta)
     {

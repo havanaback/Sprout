@@ -25,6 +25,13 @@ partial class Pet
         System.Threading.SynchronizationContext.SetSynchronizationContext(
             new System.Windows.Threading.DispatcherSynchronizationContext());
         var p = new Pet();
+        if(p.speeds[p.chatMode]!="10 分钟" || (p.nextChat-DateTime.UtcNow).TotalSeconds<595)throw new Exception("startup chat");
+        for(int t=0;t<10;t++){
+            var start=DateTime.UtcNow;
+            p.ScheduleChat();
+            if(p.nextChat<start.AddMinutes(10)||p.nextChat>DateTime.UtcNow.AddMinutes(10))throw new Exception("interval");
+        }
+        Console.WriteLine("PASS 10-minute default and first message");
         p.Put("wardrobeOn",0);
         if (!p.key.Contains("cozy-nailoong") || p.installed.Count + p.names.Length != 12)
             throw new Exception("Unexpected library");
@@ -43,8 +50,74 @@ partial class Pet
                 last=line;
             }
         }
+        foreach(string asset in new[]{"codex","bsod","dewey","rocky","stacky","hoots","spitz"})
+            if(p.names.Contains(asset)||typeof(Pet).Assembly.GetManifestResourceNames().Contains(asset+".png"))throw new Exception("legacy resource");
+        if(p.bondBar.Visibility!=Visibility.Collapsed)throw new Exception("initial bond");
+        var mouse=System.Windows.Input.Mouse.PrimaryDevice;
+        p.stage.RaiseEvent(new System.Windows.Input.MouseEventArgs(mouse,0){RoutedEvent=UIElement.MouseEnterEvent});
+        if(p.bondBar.Visibility!=Visibility.Visible)throw new Exception("hover bond");
+        p.stage.RaiseEvent(new System.Windows.Input.MouseEventArgs(mouse,1){RoutedEvent=UIElement.MouseLeaveEvent});
+        p.UpdateBond();
+        if(p.bondBar.Visibility!=Visibility.Collapsed)throw new Exception("leave bond");
+        Console.WriteLine("PASS hover-only bond");
+        var preview=new System.Windows.Media.DrawingVisual();
+        using(var dc=preview.RenderOpen()){
+            dc.DrawRectangle(System.Windows.Media.Brushes.White,null,new Rect(0,0,800,640));
+            int col=0;
+            foreach(string id in clips.Keys){
+                p.LoadPet(id);
+                if(!p.recorded||p.Roaming||p.rows[0].Count!=clips[id]||p.toy.Visibility==Visibility.Visible)throw new Exception("recording");
+                p.clipStart-=System.Diagnostics.Stopwatch.Frequency;
+                p.Tick();if(p.frame<30||p.frame>34)throw new Exception("clip timing");
+                int pos=0;
+                int[][] shots={new[]{1,36,84},new[]{1,43,129},new[]{0,28,89},new[]{42,13,76},new[]{5,71,205}};
+                foreach(int n in shots[col])dc.DrawImage(p.rows[0][n],new Rect(col*160,160*pos++,160,160));
+                var bounds=SystemParameters.WorkArea;
+                p.Left=bounds.Left+10;
+                p.BeginStride();
+                if(!p.walking || p.strides.Length!=16)throw new Exception("stride");
+                dc.DrawImage(p.strides[4],new Rect(col*160,480,160,160));
+                p.AdvanceStride(.35);
+                if(p.Left<=bounds.Left+10)throw new Exception("right");
+                p.Left=bounds.Right-p.Width;
+                p.AdvanceStride(.4);
+                if(p.walking||p.Left+p.Width>bounds.Right)throw new Exception("edge");
+                p.BeginStride();
+                p.AdvanceStride(.4);
+                if(p.Left+p.Width>=bounds.Right)throw new Exception("left");
+                double pausedAt=p.Left;
+                p.catPaused=true;p.Tick();p.catPaused=false;
+                if(p.Left!=pausedAt)throw new Exception("pause");
+                p.SetWalking(false);
+                p.clipStart-=System.Diagnostics.Stopwatch.Frequency*12;
+                p.Tick();
+                if(p.walking||p.WalkEnabled||p.Left!=pausedAt)throw new Exception("stop stride");
+                p.SetWalking(true);
+                col++;
+            }
+        }
+        var sample=new System.Windows.Media.Imaging.RenderTargetBitmap(800,640,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+        sample.Render(preview);
+        var encoder=new System.Windows.Media.Imaging.PngBitmapEncoder();encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(sample));
+        using(var file=System.IO.File.Create(p.Config("animals.png")))encoder.Save(file);
+        Console.WriteLine("PASS 1090 recorded frames");
+        var sunday=new DateTime(2026,12,27,12,0,0);
+        if(p.VisiblePay(sunday)==""||p.VisiblePay(sunday.AddSeconds(7))!=""||p.VisiblePay(sunday.AddHours(1))!="")throw new Exception("day off");
+        var evening=new DateTime(2026,12,28,18,1,0);
+        if(p.VisiblePay(evening)==""||p.VisiblePay(evening.AddSeconds(7))!=""||p.VisiblePay(evening.AddDays(1).AddHours(-4))=="")throw new Exception("work hours");
+        Console.WriteLine("PASS day off and evening expire, work hours remain");
         foreach (var name in p.names)
             p.LoadPet(name);
+        p.LoadPet("inkcat");
+        if(p.rows.Take(12).Any(row=>row.Count!=8)||p.toy.Visibility!=Visibility.Visible) throw new Exception("cat frames");
+        foreach(var sprite in p.rows[0]){
+            var region=new byte[23*21*4];
+            sprite.CopyPixels(new Int32Rect(39,175,23,21),region,23*4,0);
+            for(int k=3;k<region.Length;k+=4)if(region[k]!=0)throw new Exception("duplicate toy");
+        }
+        Console.WriteLine("PASS no duplicate toy in sitting frames");
+        p.Pose(9);for(int i=0;i<10;i++)p.CatTick();
+        if(p.catPose!=10)throw new Exception("cat sleep");
         foreach (var pair in p.installed)
         {
             p.LoadPet(pair.Key);
@@ -52,6 +125,25 @@ partial class Pet
                 throw new Exception(pair.Value);
         }
         p.Show();
+        p.LoadPet("inkcat");
+        p.Left=SystemParameters.WorkArea.Left+120;
+        p.Top=SystemParameters.WorkArea.Top+120;
+        p.CatWalk();
+        var before=p.Left;
+        p.catLast=DateTime.UtcNow.AddSeconds(-1);
+        p.WalkStep();
+        if(!p.IsMouseOver&&before==p.Left)throw new Exception("cat walk");
+        p.SetWalking(false);
+        p.CatWalk();
+        if(p.CatRunning || !System.IO.File.ReadAllText(p.Config("life.ini")).Contains("desktopWalk=0"))throw new Exception("walk toggle");
+        p.SetWalking(true);
+        p.CatWalk();
+        if(!p.CatRunning)throw new Exception("resume walk");
+        Console.WriteLine("PASS desktop walk toggle");
+        p.LoadPet("seedy");
+        if(p.toy.Visibility!=Visibility.Collapsed)throw new Exception("toy outside cat");
+        Console.WriteLine("PASS cat walk, sleep, 96 frames and toy");
+
         p.UpdateLayout();
         p.RestBar();
         p.ShowTools();
@@ -167,6 +259,32 @@ partial class Pet
         Console.WriteLine("PASS weather thresholds and manual dismissal");
         if(Environment.GetEnvironmentVariable("SPROUT_WEATHER_TEST")=="1"){
             QueryClothing(ResolvePlace(""),p.WeatherDay);Console.WriteLine("PASS forecast API");
+        }
+        if(!Newer(new ReleaseInfo{tag_name="v2.10.0"})||Newer(new ReleaseInfo{tag_name="v2.2.4"})||Newer(new ReleaseInfo{tag_name="v3.0.0",prerelease=true}))throw new Exception("version comparison");
+        p.UpdatePanel("发现新版本 v2.2.4","当前版本 2.2.4 → 新版本 v2.2.4","测试更新说明",new ReleaseInfo{tag_name="v2.2.4"});
+        if(ParseRelease("{\"tag_name\":\"v2.1.0\"}").tag_name!="v2.1.0")throw new Exception("parse");
+        try{ParseRelease("{}");throw new Exception("empty release");}catch(System.IO.InvalidDataException){}
+        p.UpdatePanel("正在检查更新…","正在连接 GitHub Releases…","",null);
+        p.UpdatePanel("检查未完成",UpdateError(new System.Net.WebException("test", System.Net.WebExceptionStatus.Timeout)),"",null,true);
+        if(p.updateActions.Children.Count!=2||!p.updateNote.Text.Contains("超时"))throw new Exception("retry");
+        p.updateActions.Visibility=Visibility.Collapsed;
+        p.updateNote.Text="Sprout v2.2.4";
+        p.Meter(67);
+        if(p.updateHeading.Text.IndexOf("67%")<0)throw new Exception("progress text");
+        p.Meter(100);p.Symbol("ok");
+        p.UpdatePanel("暂无可用更新","当前版本 2.2.4   ·   GitHub v2.0.8","",null);
+        if(p.updateSymbol.Visibility!=Visibility.Visible)throw new Exception("complete");
+        Console.WriteLine("PASS progress, retry and version response");
+        p.updateWindow.UpdateLayout();
+        p.updateWindow.Close();
+        if(Environment.GetEnvironmentVariable("SPROUT_TEST_RELEASE")=="check"){
+            var remote=Latest();Console.WriteLine("PASS live GitHub "+remote.tag_name);
+        }
+        if(Environment.GetEnvironmentVariable("SPROUT_TEST_RELEASE")=="1"){
+            var info=Latest();Console.WriteLine("GitHub "+info.tag_name);
+            var asset=FindPackage(info);
+            SaveVerified(asset,p.Config("verified.bin"),new Progress<int>());
+            Console.WriteLine("PASS verified download");
         }
         p.Close();
         Console.WriteLine("PASS: 12 pets, default selection, 120 distinct lines");

@@ -113,6 +113,23 @@ partial class Pet
         return (earned == "" ? "" : earned + "\n") + "距离下班还有" + remaining / 60 + "分钟" +
                (remaining % 60).ToString("00") + "秒";
     }
+    string briefKey;
+    DateTime briefUntil;
+    string VisiblePay(DateTime now)
+    {
+        if(!On("pay")){briefKey=null;return "";}
+        bool dayOff=!Workday(now);
+        if(!dayOff && now.TimeOfDay.TotalMinutes<Num("end",1080)){
+            briefKey=null;
+            return Pay(now);
+        }
+        string key=now.ToString("yyyyMMdd")+(dayOff?"rest":"end");
+        if(key!=briefKey){
+            briefKey=key;
+            briefUntil=now.AddSeconds(7);
+        }
+        return now<briefUntil ? Pay(now) : "";
+    }
     bool Workday(DateTime d)
     {
         return d.DayOfWeek != DayOfWeek.Sunday && (On("six") || d.DayOfWeek != DayOfWeek.Saturday);
@@ -150,7 +167,7 @@ partial class Pet
         string focus = ticks > 0 ? (On("rest") ? "休息 " : "专注 ") + (ticks / TimeSpan.TicksPerMinute).ToString("00") +
                                        ":" + ((ticks / TimeSpan.TicksPerSecond) % 60).ToString("00")
                                  : "";
-        string pay = On("pay") ? Pay(DateTime.Now) : "";
+        string pay = VisiblePay(DateTime.Now);
         if (idleBar == null)
             return;
         string s = focus != "" ? focus : pay;
@@ -163,6 +180,7 @@ partial class Pet
         bool changed=salaryVisible!=salary;
         salaryVisible=salary;
         lastStatus = s;
+        if(s=="")PauseIdle();
         statusText.Inlines.Clear();
         foreach (string part in System.Text.RegularExpressions.Regex.Split(s, @"([0-9]+\.[0-9]+元窝囊费|[0-9]+分钟[0-9]+秒)"))
         {

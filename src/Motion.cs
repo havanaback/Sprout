@@ -101,6 +101,12 @@ partial class Pet
     }
     void MovePet()
     {
+        if(recorded){tilt.Angle=bob.Y=0;breath.ScaleX=breath.ScaleY=1;return;}
+        if(Roaming){
+            tilt.Angle=bob.Y=0;breath.ScaleX=breath.ScaleY=1;
+            WalkStep();
+            return;
+        }
         double t = Math.Sin(Environment.TickCount * .003);
         breath.ScaleX = delays.Count == 1 ? 1 - .018 * t : 1;
         breath.ScaleY = delays.Count == 1 ? 1 + .03 * t : 1;
@@ -113,7 +119,7 @@ partial class Pet
         BitmapSource p =
             b.Format == PixelFormats.Pbgra32 ? b : new FormatConvertedBitmap(b, PixelFormats.Pbgra32, null, 0);
         // Average 2x2 premultiplied samples for the normal 96px display. Keep original pixels when enlarged.
-        bool small = size <= 136;
+        bool small = size <= 136 && count!=12;
         int w = small ? 96 : 192, h = small ? 104 : 208;
         byte[] src = new byte[192 * 208 * 4], dst = small ? new byte[w * h * 4] : src;
         for (int y = 0; y < count; y++)

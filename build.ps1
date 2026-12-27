@@ -9,7 +9,7 @@ if($Test){
     $options=@("/target:exe","/main:Tester","tests\Smoke.cs")
 }
 New-Item -Force -ItemType Directory $dest | Out-Null
-$res=Get-ChildItem assets/*.png -Exclude yoyo.png | ForEach-Object {"/resource:$($_.FullName),$($_.Name)"}
+$res=Get-ChildItem assets/stride.png,assets/inkcat.png,assets/seedy.png,assets/fireball.png,assets/null.png,assets/lion.png,assets/panda.png,assets/persian.png,assets/frog.png,assets/jackrussell.png | ForEach-Object {"/resource:$($_.FullName),$($_.Name)"}
 foreach($slug in "naifrog","cozy-nailoong","cozy-goku-super-saiyan-pixel"){
     foreach($file in "spritesheet.webp","pet.json"){$res+="/resource:assets\$slug\$file,$slug.$file"}
 }

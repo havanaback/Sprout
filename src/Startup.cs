@@ -37,6 +37,17 @@ partial class Pet
         var item =
             new MenuItem { Header = "开机自启动", IsCheckable = true, ToolTip = "登录当前 Windows 账户后自动运行" };
         menu.Items.Add(item);
+        if(Application.Current.ShutdownMode!=ShutdownMode.OnExplicitShutdown && Get("startupChoice")=="")
+        {
+            try
+            {
+                if(!File.Exists(path)) ChangeStartup(path,true);
+                if(string.Equals(LinkTarget(path,false),exe,StringComparison.OrdinalIgnoreCase)){
+                    Put("startupChoice",1);Commit();
+                }
+            }
+            catch(Exception e){item.ToolTip="自启动未启用："+e.Message;}
+        }
         menu.Opened += delegate
         {
             item.IsChecked = File.Exists(path);
@@ -55,6 +66,7 @@ partial class Pet
             try
             {
                 ChangeStartup(path, item.IsChecked);
+                Put("startupChoice",item.IsChecked?1:0);Commit();
             }
             catch (Exception e)
             {

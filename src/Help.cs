@@ -56,7 +56,7 @@ partial class Pet
         top.Children.Add(title);
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top);
-        var footer = Caption("Sprout   /   v2.0.8     ·     Windows 便携版", 12);
+        var footer = Caption("Sprout   /   v2.2.4     ·     Windows 便携版", 12);
         footer.Foreground = Brushes.DimGray;
         footer.Margin = new Thickness(0, 14, 0, 0);
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -82,7 +82,10 @@ partial class Pet
         terms.Margin = new Thickness(15, 11, 15, 11);
         body.Children.Add(new Border { Background = Mist, CornerRadius = new CornerRadius(14), Child = terms });
         section("穿衣与带伞提醒", "默认通过 ipwho.is 按公网 IP 估算城市，用城市附近坐标向 Open-Meteo 查询天气。预报有雨时提醒带伞，高温或低温时提醒穿衣。右键进入陪伴桌宠可纠正城市或关闭天气提醒。点「知道啦」才收起，未确认时重启仍会显示。");
-        section("亲密度与成长", "头顶显示亲密度，范围 0–1000。满值时比滚轮设定的基础大小大 40%。主动互动加 1，完成照顾任务或专注加 3。桌宠撒娇时可直接回应或点稍后。");
+        section("亲密度与成长", "右键取消勾选「桌面行走」可停止自动移动，仍可手动拖动。鼠标悬停在桌宠上时，头顶才显示亲密度，范围 0–1000。满值时比滚轮设定的基础大小大 40%。主动互动加 1，完成照顾任务或专注加 3。桌宠撒娇时可直接回应或点稍后。");
+        section("新伙伴", "右键切换狮子、熊猫、波斯猫、青蛙或杰克罗素梗。休息日与下班提示会在 7 秒后收起。");
+        section("小黑猫", "右键 → 切换桌宠 → 小黑猫。它会追着黑点跑、坐下、伸懒腰和打盹。交互、专注或收到提醒时暂停移动。");
+        section("检查更新", "启动及运行期间每 30 分钟检查一次 GitHub Releases。也可以右键手动检查。“立即更新”在软件内下载并校验文件，保存后退出旧版，替换 Sprout.exe，保留 SproutData。");
         section("桌宠操作", "按住左键拖动，滚轮缩放。右键可切换桌宠或退出。左键单击桌宠后，点声波让桌宠说句话。60 条土味情话和 60 条网络热梗随机播放，一轮内不重复。");
         section("右键菜单", "说话气泡和工资条优先显示在桌宠嘴边，左右空间不足时改用上下位置。设置月薪与工时后，工资条每秒更新今日估算收入和下班剩余分钟、秒数。Ctrl + Alt + H 隐藏或恢复。");
         section("循环提醒",
@@ -90,7 +93,7 @@ partial class Pet
                     "。\n「点击确认」后重新计时，「不再提醒」只停止当前这条。右键「管理提醒」可分别管理多条提" +
                     "醒。退出期间不会弹窗，重启后会补发到期提醒。重要事项请另设备用提醒。");
         section("陪伴与气泡", "在桌宠身上来回移动鼠标即可轻抚。右键「陪伴桌宠」可以查看亲密度或调整撒娇和" +
-                                  "说话频率。点普通对话气泡可收起，右键日常气泡可关闭自动说话。");
+                                  "说话频率。默认每 10 分钟说一次，启动后也会等待 10 分钟。点普通对话气泡可收起，右键日常气泡可关闭自动说话。");
         section("导入素材", "把 GIF、PNG 或 ZIP 拖到桌宠上，也可右键导入。GIF 和 PNG 各保留最近一份。ZIP 内的 " +
                                 "pet.json 和 spritesheet.webp 应位于同一目录，无需手动解压。");
         var link = new Hyperlink(new Run("打开 Pets Codex 中文素材库 ↗")) { Foreground = Charcoal };
@@ -112,7 +115,7 @@ partial class Pet
                     "关闭。");
         section(
             "自启动、迁移与卸载",
-            "右键勾选「开机自启动」后，登录当前 Windows 账户时自动运行。迁移或卸载前请取消勾选并退出。迁移时一起复制 " +
+            "首次运行默认开启「开机自启动」，右键取消后会记住。迁移或卸载前请取消勾选并退出。迁移时一起复制 " +
                 "Sprout.exe 和 SproutData。卸载时先备份所需数据，再删除这两项。另存的压缩包和旧版说明书可按需删除。");
         section("权利归属与第三方许可",
                 "上述使用范围不限制适用法律或独立许可证已授予的权利。Sprout " +

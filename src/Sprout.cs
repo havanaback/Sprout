@@ -165,7 +165,7 @@ partial class Pet : Window
             }
         }
     }
-    string[] names = { "seedy", "codex", "bsod", "dewey", "fireball", "hoots", "null", "rocky", "stacky" };
+    string[] names = { "inkcat", "seedy", "fireball", "null", "lion", "panda", "persian", "frog", "jackrussell" };
 
     string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SproutData");
     static byte[] ReadLicense()
@@ -213,7 +213,8 @@ partial class Pet : Window
         for (int i = 0; i < 18; i++)
             r[i] = new List<BitmapSource>();
         var times = new List<int>();
-        if (installed.ContainsKey(k) || Array.IndexOf(names, k) >= 0)
+        if (clips.ContainsKey(k)) LoadRecording(k,r[0]);
+        else if (installed.ContainsKey(k) || Array.IndexOf(names, k) >= 0)
         {
             using (var st = installed.ContainsKey(k) ? File.OpenRead(k)
                                                      : typeof(Pet).Assembly.GetManifestResourceStream(k + ".png"))
@@ -273,6 +274,10 @@ partial class Pet : Window
         rows = r;
         delays = times;
         key = k;
+        recorded=clips.ContainsKey(k);
+        walking=false; strides=null;
+        clipStart=System.Diagnostics.Stopwatch.GetTimestamp();
+        StartCat();
         MeasurePet(rows[idle].Count>0?rows[idle][0]:rows[0][0]);
         ReleaseSheet();
         frame = row = left = 0;
@@ -281,6 +286,8 @@ partial class Pet : Window
     }
     void Tick()
     {
+        if(recorded){PlayRecording();return;}
+        if(Roaming){CatTick();return;}
         int next = left > 0 ? action : idle;
         if (rows[next].Count == 0)
             next = 0;
@@ -297,6 +304,10 @@ partial class Pet : Window
     }
     void Play(int a)
     {
+        if(Roaming){
+            if(a==4)return;
+            Pose(a==3||a==8?4:7);CatTick();return;
+        }
         if (rows[a].Count > 0)
         {
             action = a;
@@ -351,6 +362,7 @@ partial class Pet : Window
         ShowInTaskbar = false;
         ResizeMode = ResizeMode.NoResize;
         stage.Children.Add(pic);
+        stage.Children.Add(toy);
         SetupBond();
         ReadPrefs();
         AllowDrop = true;
@@ -363,6 +375,7 @@ partial class Pet : Window
         {
             var s = File.ReadAllLines(Path.Combine(dir, "Config", "state"));
             id = s[0];
+            if (id == "spitz") id="nailoong";
             if (id == "nailoong")
                 id = @"Pets\cozy-nailoong\spritesheet.webp";
             if (id.StartsWith(@"Pets\") || id.StartsWith(@"Images\"))
@@ -420,8 +433,10 @@ partial class Pet : Window
                 return;
             clickPending = false;
             ReleaseMouseCapture();
+            catPaused=true;
             try { DragMove(); }
             catch (InvalidOperationException) { }
+            finally { catPaused=false; }
             Resize(baseSize);
             Save();
         };
@@ -462,6 +477,10 @@ partial class Pet : Window
         SetupPlus(menu);
         SetupAlarm(menu);
         GlassMenu(menu);
+        var walkItem = new MenuItem { Header = "桌面行走", IsCheckable = true, IsChecked = WalkEnabled,
+                                      ToolTip = "允许支持行走的桌宠在桌面上自动移动" };
+        walkItem.Click += delegate { SetWalking(walkItem.IsChecked); };
+        menu.Items.Add(walkItem);
         StartupMenu(menu);
         menu.Items.Add(Item("导入 GIF / PNG…", delegate {
             var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "图片|*.gif;*.png" };
@@ -474,7 +493,7 @@ partial class Pet : Window
                 Import(dlg.FileName);
         }));
         menu.Items.Add(pets);
-        string[] titles = { "小芽", "小方", "蓝屏仔", "露露", "火球", "啾啾", "零号", "石头", "方块" };
+        string[] titles = { "小黑猫", "小芽", "火球", "零号", "狮子 · Lion", "熊猫 · Panda", "波斯猫 · Persian", "青蛙 · Frog", "杰克罗素梗 · Jack Russell" };
 
         foreach (string name in names)
         {
@@ -509,6 +528,7 @@ partial class Pet : Window
         {
             clip.IsEnabled = File.Exists(Path.Combine(dir, "Images", "mine.clip"));
         };
+        SetupUpdates(menu);
         menu.Items.Add(Item("使用说明", ShowHelp));
         menu.Items.Add(Item("退出", Close));
     }
