@@ -25,13 +25,17 @@ partial class Pet
         System.Threading.SynchronizationContext.SetSynchronizationContext(
             new System.Windows.Threading.DispatcherSynchronizationContext());
         var p = new Pet();
-        if(p.speeds[p.chatMode]!="10 分钟" || (p.nextChat-DateTime.UtcNow).TotalSeconds<595)throw new Exception("startup chat");
-        for(int t=0;t<10;t++){
-            var start=DateTime.UtcNow;
-            p.ScheduleChat();
-            if(p.nextChat<start.AddMinutes(10)||p.nextChat>DateTime.UtcNow.AddMinutes(10))throw new Exception("interval");
-        }
-        Console.WriteLine("PASS 10-minute default and first message");
+        if(!p.smart || Classify(14,5,false)!=Availability.Active || Classify(15,5,false)!=Availability.Free ||
+           Classify(900,5,false)!=Availability.Quiet || Classify(120,3,false)!=Availability.Quiet ||
+           Classify(120,5,true)!=Availability.Quiet) throw new Exception("availability");
+        var idleStart=DateTime.UtcNow;
+        if(p.nextChat>idleStart)throw new Exception("startup delay");
+        var choices=new System.Collections.Generic.HashSet<int>();
+        for(int j=0;j<500;j++)choices.Add(p.PickActivity(idleStart));
+        if(!choices.SetEquals(new[]{-2,0,1,2}))throw new Exception("activity pool");
+        p.ScheduleChat();
+        if((p.nextChat-DateTime.UtcNow).TotalSeconds<179 || (p.nextChat-DateTime.UtcNow).TotalSeconds>301)
+            throw new Exception("smart interval");
         p.Put("wardrobeOn",0);
         if (!p.key.Contains("cozy-nailoong") || p.installed.Count + p.names.Length != 12)
             throw new Exception("Unexpected library");
@@ -199,10 +203,59 @@ partial class Pet
         if(p.affection!=1000||Math.Abs(p.size-initial*1.4)>.01||p.fill.Width!=p.meter.Width)throw new Exception("cap");
         p.Interact(0);p.DismissCare();
         if(p.affection!=1000)throw new Exception("interaction overflow");
-        p.chatter=false;p.times[1]=DateTime.UtcNow.AddSeconds(-1);p.CheckCare(DateTime.UtcNow);
+        var checkTime=DateTime.UtcNow;
+        for(int i=0;i<3;i++)p.times[i]=checkTime.AddMinutes(10);
+        p.cooldownUntil=checkTime.AddSeconds(-1);
+        p.nextChat=checkTime.AddMinutes(3);
+        p.CheckCare(checkTime,Availability.Active);
+        if(p.care!=null)throw new Exception("busy chat");
+        p.CheckCare(checkTime,Availability.Free);
+        if(p.asking!=-2 || !p.automatic)throw new Exception("idle chat");
+        p.CheckCare(checkTime.AddSeconds(1),Availability.Active);
+        if(p.care!=null)throw new Exception("stop chat");
+        p.CheckCare(checkTime.AddSeconds(16),Availability.Free);
+        if(p.care!=null)throw new Exception("cooldown");
+        for(int i=0;i<3;i++){
+            p.times[i]=checkTime;
+            for(int j=0;j<100;j++){
+                int id=p.PickActivity(checkTime);
+                if(id!=-2 && id!=i)throw new Exception("unavailable activity");
+            }
+            p.ShowActivity(i,checkTime);
+            if(p.asking!=i || !p.automatic || p.times[i]<=checkTime)throw new Exception("care activity");
+            p.DismissCare();
+        }
+        Console.WriteLine("PASS idle 15 seconds, chat, water, food, petting and cooldown");
+        p.SetSmart(false);
+        for(int n=0;n<6;n++){
+            int prior=p.lastManual;
+            p.FinishClick(false);
+            if(!p.singleClick.IsEnabled)throw new Exception("single click pending");
+            p.FinishClick(true);
+            if(p.singleClick.IsEnabled || p.toolsPill!=null || p.care==null || p.automatic ||
+               p.asking==prior || p.asking!=p.lastManual)throw new Exception("double click");
+            p.CheckCare(DateTime.UtcNow.AddMinutes(2),Availability.Active);
+            if(p.care!=null || p.affection!=1000)throw new Exception("manual timeout");
+        }
+        Console.WriteLine("PASS double click, manual activity, no repeat or penalty");
+        p.SayHello();
+        p.CheckCare(checkTime,Availability.Active);
+        if(p.asking!=-2 || p.automatic)throw new Exception("manual chat");
+        p.DismissCare();
+        p.times[1]=checkTime.AddSeconds(-1);
+        p.CheckCare(checkTime,Availability.Free);
+        if(p.care!=null)throw new Exception("disabled care");
+        p.SetSmart(true);
+        p.ShowActivity(1,checkTime);
+        if(p.asking!=1)throw new Exception("free care");
+        p.CheckCare(checkTime.AddSeconds(1),Availability.Active);
+        p.CheckCare(checkTime.AddSeconds(9),Availability.Active);
+        if(p.care!=null||p.affection!=1000)throw new Exception("busy penalty");
+        Console.WriteLine("PASS smart companion, focus, away, busy cancellation and toggle");
+        p.ShowActivity(1,checkTime);
         if(p.asking!=1 || Math.Abs((p.hideAt-DateTime.UtcNow).TotalSeconds-60)>2)throw new Exception("timer");
-        p.CheckCare(DateTime.UtcNow.AddSeconds(58));if(p.affection!=1000)throw new Exception("too early");
-        p.CheckCare(DateTime.UtcNow.AddSeconds(62));p.CheckCare(DateTime.UtcNow.AddSeconds(63));
+        p.CheckCare(DateTime.UtcNow.AddSeconds(58),Availability.Free);if(p.affection!=1000)throw new Exception("too early");
+        p.CheckCare(DateTime.UtcNow.AddSeconds(62),Availability.Free);p.CheckCare(DateTime.UtcNow.AddSeconds(63),Availability.Free);
         if(p.care!=null)throw new Exception("silent penalty");
         if(!RainAdvice("test","",true).Contains("带伞")||RainAdvice("test","",false)!="")throw new Exception("rain");
         if(p.affection!=950)throw new Exception("penalty");
@@ -260,19 +313,19 @@ partial class Pet
         if(Environment.GetEnvironmentVariable("SPROUT_WEATHER_TEST")=="1"){
             QueryClothing(ResolvePlace(""),p.WeatherDay);Console.WriteLine("PASS forecast API");
         }
-        if(!Newer(new ReleaseInfo{tag_name="v2.10.0"})||Newer(new ReleaseInfo{tag_name="v2.2.4"})||Newer(new ReleaseInfo{tag_name="v3.0.0",prerelease=true}))throw new Exception("version comparison");
-        p.UpdatePanel("发现新版本 v2.2.4","当前版本 2.2.4 → 新版本 v2.2.4","测试更新说明",new ReleaseInfo{tag_name="v2.2.4"});
+        if(!Newer(new ReleaseInfo{tag_name="v2.10.0"})||Newer(new ReleaseInfo{tag_name="v2.2.7"})||Newer(new ReleaseInfo{tag_name="v3.0.0",prerelease=true}))throw new Exception("version comparison");
+        p.UpdatePanel("发现新版本 v2.2.7","当前版本 2.2.7 → 新版本 v2.2.7","测试更新说明",new ReleaseInfo{tag_name="v2.2.7"});
         if(ParseRelease("{\"tag_name\":\"v2.1.0\"}").tag_name!="v2.1.0")throw new Exception("parse");
         try{ParseRelease("{}");throw new Exception("empty release");}catch(System.IO.InvalidDataException){}
         p.UpdatePanel("正在检查更新…","正在连接 GitHub Releases…","",null);
         p.UpdatePanel("检查未完成",UpdateError(new System.Net.WebException("test", System.Net.WebExceptionStatus.Timeout)),"",null,true);
         if(p.updateActions.Children.Count!=2||!p.updateNote.Text.Contains("超时"))throw new Exception("retry");
         p.updateActions.Visibility=Visibility.Collapsed;
-        p.updateNote.Text="Sprout v2.2.4";
+        p.updateNote.Text="Sprout v2.2.7";
         p.Meter(67);
         if(p.updateHeading.Text.IndexOf("67%")<0)throw new Exception("progress text");
         p.Meter(100);p.Symbol("ok");
-        p.UpdatePanel("暂无可用更新","当前版本 2.2.4   ·   GitHub v2.0.8","",null);
+        p.UpdatePanel("暂无可用更新","当前版本 2.2.7   ·   GitHub v2.0.8","",null);
         if(p.updateSymbol.Visibility!=Visibility.Visible)throw new Exception("complete");
         Console.WriteLine("PASS progress, retry and version response");
         p.updateWindow.UpdateLayout();

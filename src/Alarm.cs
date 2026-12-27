@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-[assembly:System.Reflection.AssemblyVersion("2.2.4.0")]
+[assembly:System.Reflection.AssemblyVersion("2.2.7.0")]
 partial class Pet
 {
     readonly DispatcherTimer alarm = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -133,30 +133,29 @@ partial class Pet
             ShowAlarm(p);
             return;
         }
-        if (editor == null && (!Focusing || care != null))
+        if (editor == null)
             CheckCare(now);
     }
     readonly string[] needs = { "给我喝点水吧", "肚子咕咕叫了", "有点无聊，摸摸我吧" };
     readonly string[] verbs = { "喂水", "喂饭", "摸摸" };
     readonly string[] thanks = { "咕噜咕噜，好清爽！", "吃饱啦！", "好舒服呀～" };
     readonly DateTime[] times = new DateTime[3];
-    int interval = 30, affection, asking = -1;
+    int affection, asking = -1;
     DateTime hideAt, lastStroke;
     double lastX;
     int direction, strokes;
     void ResetCare(DateTime now)
     {
         for (int i = 0; i < 3; i++)
-            times[i] = now.AddMinutes((i + 1) * interval);
+            times[i] = now;
     }
     void SaveCare()
     {
         try
         {
             File.WriteAllLines(Config("care.txt"),
-                               new[] { interval.ToString(), affection.ToString(), times[0].Ticks.ToString(),
-                                       times[1].Ticks.ToString(), times[2].Ticks.ToString(), chatter ? "1" : "0",
-                                       chatMode.ToString() });
+                               new[] { "30", affection.ToString(), times[0].Ticks.ToString(),
+                                       times[1].Ticks.ToString(), times[2].Ticks.ToString(), smart ? "1" : "0", "2", "idle15" });
         }
         catch (IOException)
         {
@@ -171,16 +170,11 @@ partial class Pet
         try
         {
             var lines = File.ReadAllLines(Config("care.txt"));
-            chatter = lines.Length < 6 || lines[5] != "0";
-            int mode;
-            if (lines.Length > 6 && int.TryParse(lines[6], out mode) && mode >= 0 && mode < speeds.Length)
-                chatMode = mode;
-            int n = int.Parse(lines[0]);
-            if (new[] { 0, 15, 30, 60, 120 }.Contains(n))
-                interval = n;
+            smart = lines.Length < 6 || lines[5] != "0";
             affection = Math.Min(MaxBond,Math.Max(0, int.Parse(lines[1])));
-            for (int i = 0; i < 3; i++)
-                times[i] = new DateTime(long.Parse(lines[i + 2]), DateTimeKind.Utc);
+            if (lines.Length >= 8 && lines[7] == "idle15")
+                for (int i = 0; i < 3; i++)
+                    times[i] = new DateTime(long.Parse(lines[i + 2]), DateTimeKind.Utc);
         }
         catch
         {
@@ -198,40 +192,11 @@ partial class Pet
             group.Items.Add(
                 new MenuItem { Header = "Lv." + Level + "  " + Rank + "   ·   " + Stats(), IsEnabled = false });
             group.Items.Add(new Separator());
-            var freq = new MenuItem { Header = "主动撒娇间隔" };
-            foreach (int val in new[] { 15, 30, 60, 120, 0 })
-            {
-                int v = val;
-                var it = Item(v == 0 ? "关闭主动撒娇" : v + " 分钟", delegate {
-                    interval = v;
-                    DismissCare();
-                    ResetCare(DateTime.UtcNow);
-                    SaveCare();
-                });
-                it.IsChecked = interval == v;
-                freq.Items.Add(it);
-            }
-            group.Items.Add(freq);
-            var talk = Item("日常气泡通知", delegate { SetChat(!chatter); });
-            talk.IsChecked = chatter;
-            talk.ToolTip = "点击气泡收起，右键气泡可关闭自动说话";
-            group.Items.Add(talk);
-            var frequency = new MenuItem { Header = "说话频率  ·  " + speeds[chatMode] };
-            foreach (int j in new[]{0,1,2,3,5,4,6})
-            {
-                int selected = j;
-                var option = Item(speeds[j], delegate {
-                    chatMode = selected;
-                    SetChat(true);
-                });
-                option.IsChecked = selected == chatMode;
-                frequency.Items.Add(option);
-            }
-            group.Items.Add(frequency);
+            var toggle = Item("智能陪伴", delegate { SetSmart(!smart); });
+            toggle.IsChecked = smart;
+            toggle.ToolTip = "空闲 15 秒后随机聊天、求摸摸、请求喂水或喂饭。操作电脑或专注时保持安静，关闭后只回应手动互动。";
+            group.Items.Add(toggle);
             WeatherMenu(group);
-            var say = Item("说句话", SayHello);
-            say.IsEnabled = notice == null && editor == null && asking < 0;
-            group.Items.Add(say);
         };
         MouseMove += delegate(object sender, System.Windows.Input.MouseEventArgs e)
         {
@@ -267,10 +232,21 @@ partial class Pet
             care.Close();
             care = null;
         }
+        automatic = false;
+        activeSince = DateTime.MinValue;
         asking = -1;
     }
-    void CheckCare(DateTime now)
+    void CheckCare(DateTime now) { CheckCare(now, AvailabilityNow()); }
+    void CheckCare(DateTime now, Availability state)
     {
+        if (state == Availability.Active) wasActive = true;
+        if (state == Availability.Free && wasActive)
+        {
+            wasActive = false;
+            nextChat = cooldownUntil;
+        }
+        bool quiet = SuppressCompanion(now, state);
+        if (quiet && (care == null || automatic)) return;
         if(clothing!=null)return;
         if (care != null)
         {
@@ -278,9 +254,10 @@ partial class Pet
                 return;
             if (now >= hideAt)
             {
-                bool missed=asking>=0;
+                bool missed=asking>=0 && !manualActivity;
                 DismissCare();
                 if(missed){
+                    ScheduleChat();
                     ChangeBond(-50);
                     SaveCare();
                 }
@@ -289,26 +266,26 @@ partial class Pet
         }
         if (toolsPill != null || ContextMenu.IsOpen)
             return;
-        if (chatter && now >= nextChat && (interval == 0 || times.Min() > now))
+        if (now < nextChat) return;
+        ShowActivity(PickActivity(now), now);
+    }
+    void ShowActivity(int i, DateTime now, bool manual = false)
+    {
+        if (i == -2)
         {
             SayHello();
+            automatic = !manual && care != null;
             return;
         }
-        if (interval == 0)
-            return;
-        int i = Array.IndexOf(times, times.Min());
-        if (times[i] > now)
-            return;
-        times[i] = now.AddMinutes(interval * 3);
-        int slot = 1;
-        foreach (int j in Enumerable.Range(0, 3).Where(x => x != i).OrderBy(x => times[x]).ToArray())
+        if (!manual)
         {
-            var earliest = now.AddMinutes(interval * slot++);
-            if (times[j] < earliest)
-                times[j] = earliest;
+            times[i] = now.AddMinutes(10);
+            SaveCare();
         }
-        SaveCare();
         Bubble(i, needs[i], 60);
+        manualActivity = manual;
+        automatic = !manual;
+        ScheduleChat();
         Play(6);
     }
     void Interact(int i)
@@ -320,23 +297,20 @@ partial class Pet
         DismissCare();
         int score = ChangeBond(wanted ? 3 : 1);
         Reward(i, score);
-        if (interval > 0)
-            times[i] = DateTime.UtcNow.AddMinutes(3 * interval);
+        times[i] = DateTime.UtcNow.AddMinutes(30);
+        ScheduleChat();
         SaveCare();
         Bubble(-1, thanks[i] + (score==0?"  ♥ 已满":"  ♥ +" + score), 3);
         Play(8);
     }
-    bool chatter = true;
-    int chatMode = 5;
     DateTime nextChat;
     readonly Random rng = new Random();
     readonly List<string> recent = new List<string>();
     readonly List<string> sayings = new List<string>();
-    readonly string[] speeds = { "30–60 秒", "1–3 分钟", "3–5 分钟", "5–10 分钟", "12 分钟", "10 分钟", "15 分钟" };
     void ScheduleChat()
     {
-        int[] low = { 30, 60, 180, 300, 720, 600, 900 }, high = { 60, 180, 300, 600, 720, 600, 900 };
-        nextChat = DateTime.UtcNow.AddSeconds(rng.Next(low[chatMode], high[chatMode] + 1));
+        cooldownUntil = DateTime.UtcNow.AddMinutes(1);
+        nextChat = cooldownUntil.AddSeconds(rng.Next(120, 241));
     }
     void LoadChat()
     {
@@ -359,15 +333,7 @@ partial class Pet
         catch (UnauthorizedAccessException)
         {
         }
-        ScheduleChat();
-    }
-    void SetChat(bool value)
-    {
-        chatter = value;
-        if (!value && asking == -2)
-            DismissCare();
-        ScheduleChat();
-        SaveCare();
+        nextChat = cooldownUntil;
     }
     string PickLine()
     {
@@ -425,6 +391,7 @@ partial class Pet
         PauseIdle();
         care = w;
         asking = i;
+        manualActivity = false;
         hideAt = DateTime.UtcNow.AddSeconds(seconds);
         w.Width = double.NaN;
         w.SizeToContent = SizeToContent.WidthAndHeight;
@@ -435,8 +402,8 @@ partial class Pet
         {
             w.ContextMenu = new ContextMenu();
             w.ContextMenu.Items.Add(Item("收起这条气泡", DismissCare));
-            if (chatter)
-                w.ContextMenu.Items.Add(Item("关闭自动说话", delegate { SetChat(false); }));
+            if (smart)
+                w.ContextMenu.Items.Add(Item("关闭智能陪伴", delegate { SetSmart(false); }));
         }
         if (i < 0)
         {
@@ -469,6 +436,8 @@ partial class Pet
             if (care == w)
             {
                 care = null;
+                automatic = false;
+                activeSince = DateTime.MinValue;
                 asking = -1;
             }
         };

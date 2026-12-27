@@ -415,11 +415,16 @@ partial class Pet : Window
             Play(4);
         };
         Point press = new Point();
-        bool clickPending = false;
+        bool clickPending = false, twice = false;
+        singleClick.Tick += delegate { singleClick.Stop(); ShowTools(); };
+        PreviewMouseRightButtonDown += delegate { singleClick.Stop(); };
+        IsVisibleChanged += delegate { singleClick.Stop(); };
         MouseLeftButtonDown += (sender, e) =>
         {
             press = e.GetPosition(this);
-            clickPending = e.ClickCount == 1 && CaptureMouse();
+            twice = e.ClickCount % 2 == 0 && singleClick.IsEnabled;
+            singleClick.Stop();
+            clickPending = CaptureMouse();
             Play(3);
         };
         LostMouseCapture += delegate { clickPending = false; };
@@ -448,7 +453,7 @@ partial class Pet : Window
             var delta = e.GetPosition(this) - press;
             if (IsMouseOver && Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance &&
                 Math.Abs(delta.Y) < SystemParameters.MinimumVerticalDragDistance)
-                ShowTools();
+                FinishClick(twice);
         };
         MouseWheel += (o, e) =>
         {
